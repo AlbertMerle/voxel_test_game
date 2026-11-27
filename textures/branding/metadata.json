@@ -1,0 +1,21 @@
+{
+  "title": "Voxel Game",
+  "project_title": "Voxel Test Game",
+  "version": "0.1.0",
+  "engine": "Pinecone",
+  "genre": "Voxel sandbox",
+  "description": "Explore a block-built world, mine stone and wood, craft tools, and build a place of your own.",
+  "tags": [
+    "voxel",
+    "sandbox",
+    "mining",
+    "crafting",
+    "building"
+  ],
+  "assets": {
+    "screenshot": "gameplay.png",
+    "background": "background.png",
+    "logo": "logo.png",
+    "stone_block": "stone-block.png"
+  }
+}

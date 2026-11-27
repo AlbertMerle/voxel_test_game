@@ -1,0 +1,165 @@
+{
+  "stone": {
+    "item": 1,
+    "rectangles": 77,
+    "source_top": "block_stone.png",
+    "source_side": "block_stone.png"
+  },
+  "dirt": {
+    "item": 2,
+    "rectangles": 71,
+    "source_top": "block_dirt.png",
+    "source_side": "block_dirt.png"
+  },
+  "sand": {
+    "item": 3,
+    "rectangles": 52,
+    "source_top": "block_sand.png",
+    "source_side": "block_sand.png"
+  },
+  "gravel": {
+    "item": 4,
+    "rectangles": 118,
+    "source_top": "block_gravel.png",
+    "source_side": "block_gravel.png"
+  },
+  "log": {
+    "item": 5,
+    "rectangles": 58,
+    "source_top": "block_log_end.png",
+    "source_side": "block_wood.png"
+  },
+  "leaves": {
+    "item": 6,
+    "rectangles": 104,
+    "source_top": "block_leaves.png",
+    "source_side": "block_leaves.png"
+  },
+  "planks": {
+    "item": 7,
+    "rectangles": 131,
+    "source_top": "block_planks.png",
+    "source_side": "block_planks.png"
+  },
+  "crafting_table": {
+    "item": 9,
+    "rectangles": 118,
+    "source_top": "block_crafting_table_top.png",
+    "source_side": "block_crafting_table_side.png"
+  },
+  "iron_ore": {
+    "item": 13,
+    "rectangles": 94,
+    "source_top": "block_iron_ore.png",
+    "source_side": "block_iron_ore.png"
+  },
+  "wood_pickaxe": {
+    "item": 10,
+    "rectangles": 17,
+    "model": "pickaxe.glb"
+  },
+  "wood_axe": {
+    "item": 14,
+    "rectangles": 15,
+    "model": "axe.glb"
+  },
+  "wood_shovel": {
+    "item": 15,
+    "rectangles": 17,
+    "model": "shovel.glb"
+  },
+  "wood_sword": {
+    "item": 16,
+    "rectangles": 12,
+    "model": "sword.glb"
+  },
+  "stone_pickaxe": {
+    "item": 17,
+    "rectangles": 17,
+    "model": "pickaxe.glb"
+  },
+  "stone_axe": {
+    "item": 18,
+    "rectangles": 15,
+    "model": "axe.glb"
+  },
+  "stone_shovel": {
+    "item": 19,
+    "rectangles": 17,
+    "model": "shovel.glb"
+  },
+  "stone_sword": {
+    "item": 20,
+    "rectangles": 12,
+    "model": "sword.glb"
+  },
+  "iron_pickaxe": {
+    "item": 23,
+    "rectangles": 17,
+    "model": "pickaxe.glb"
+  },
+  "iron_axe": {
+    "item": 24,
+    "rectangles": 15,
+    "model": "axe.glb"
+  },
+  "iron_shovel": {
+    "item": 25,
+    "rectangles": 17,
+    "model": "shovel.glb"
+  },
+  "iron_sword": {
+    "item": 26,
+    "rectangles": 12,
+    "model": "sword.glb"
+  },
+  "torch": {
+    "item": 12,
+    "rectangles": 33,
+    "model": "torch.glb"
+  },
+  "door": {
+    "item": 29,
+    "rectangles": 40,
+    "model": "door_x.glb"
+  },
+  "fence": {
+    "item": 30,
+    "rectangles": 87,
+    "model": "fence_x.glb"
+  },
+  "gate": {
+    "item": 31,
+    "rectangles": 64,
+    "model": "gate_x.glb"
+  },
+  "stick": {
+    "item": 8,
+    "rectangles": 29,
+    "pixel_art": true
+  },
+  "coal": {
+    "item": 11,
+    "rectangles": 53,
+    "pixel_art": true
+  },
+  "iron_ingot": {
+    "item": 21,
+    "rectangles": 18,
+    "pixel_art": true
+  },
+  "raw_meat": {
+    "item": 27,
+    "rectangles": 44,
+    "pixel_art": true
+  },
+  "cooked_meat": {
+    "item": 28,
+    "rectangles": 44,
+    "pixel_art": true
+  },
+  "furnace": {
+    "item": 22,
+    "rectangles": 120
+  }
+}

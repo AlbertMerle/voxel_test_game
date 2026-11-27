@@ -1,0 +1,5 @@
+.pinecone/
+.mcp.json
+.mcp_call.sh
+.cursor/mcp.json
+.claude/settings.local.json

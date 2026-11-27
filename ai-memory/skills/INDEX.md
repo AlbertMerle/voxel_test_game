@@ -1,0 +1,1 @@
+# Pinecone project skills
