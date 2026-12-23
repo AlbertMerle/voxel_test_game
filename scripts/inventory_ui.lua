@@ -1,10 +1,10 @@
 -- Inventory presentation. World texture imports and block bindings stay independent.
 function inventory_ui_start()
 inventory_icon_data()
-craft_cells = {[1]={0,0,0},[3]={1,0,0},[4]={2,0,0},[2]={0,1,0},[9]={1,1,0},[10]={0,0,1},[11]={1,0,1},[12]={2,0,1},[5]={0,0,2},[6]={1,0,2},[7]={2,0,2},[8]={0,1,2}}
-craft_needs = {[1]={5,1,0,0,8},[2]={5,2,0,0,1},[3]={7,1,0,0,4},[4]={11,1,8,1,4},[9]={1,8,0,0,1},[10]={7,6,0,0,3},[11]={7,4,8,2,3},[12]={7,2,8,4,1}}
-inv_recipe={0,0,0,0,0,0,0,0,0,0,0,0}
-inv_out={0,0,0,0,0,0,0,0,0,0,0,0}
+craft_cells = {[1]={0,0,0},[3]={1,0,0},[4]={2,0,0},[2]={0,1,0},[9]={1,1,0},[13]={2,1,0},[10]={0,0,1},[11]={1,0,1},[12]={2,0,1},[5]={0,0,2},[6]={1,0,2},[7]={2,0,2},[8]={0,1,2}}
+craft_needs = {[1]={5,1,0,0,8},[2]={5,2,0,0,1},[3]={7,1,0,0,4},[4]={11,1,8,1,4},[9]={1,8,0,0,1},[13]={7,8,0,0,1},[10]={7,6,0,0,3},[11]={7,4,8,2,3},[12]={7,2,8,4,1}}
+inv_recipe={0,0,0,0,0,0,0,0,0,0,0,0,0}
+inv_out={0,0,0,0,0,0,0,0,0,0,0,0,0}
 -- These frames are drawn together below the GUI, allowing the baked icon pixels
 -- to share a batch. The existing GUI widgets still handle all input and labels.
 gui.color("inv_bg",0,0,0,0)
@@ -76,16 +76,32 @@ if hotbar_touch and device == "keyboard" and mouse.left_pressed() and pad_axis("
 end
 return false
 end
-function update_fov_slider()
-if not gui.is_open("inv") or inv_tab ~= 2 then fov_drag = 0 return end
-if mouse.left_pressed() and gui.hover() == "fov_slider" then fov_drag = 1 end
-if mouse.left_released() then fov_drag = 0 end
-if fov_drag ~= 1 or not mouse.left_down() then return end
+active_setting_drag = nil
+
+function drag_setting_slider(slider_name, lo, hi, step, get_fn, set_fn)
+if mouse.left_pressed() and gui.hover() == slider_name then active_setting_drag = slider_name end
+if active_setting_drag ~= slider_name or not mouse.left_down() then return end
 local t = (mouse.x() - screen.width() / 2 + 62*iu) / (240*iu)
-if t < 0 then t = 0 end
-if t > 1 then t = 1 end
-var.set("fov",40 + t*80)
-player.fov(var.get("fov"))
+if t < 0 then t = 0 elseif t > 1 then t = 1 end
+local v = lo + math.floor((hi - lo) * t / step + 0.5) * step
+if v < lo then v = lo elseif v > hi then v = hi end
+if math.abs(v - get_fn()) > step * 0.25 then
+set_fn(v)
+end
+end
+
+function update_fov_slider()
+if not gui.is_open("inv") or inv_tab ~= 2 then active_setting_drag = nil return end
+if mouse.left_released() or not mouse.left_down() then active_setting_drag = nil end
+drag_setting_slider("fov_slider", 50, 105, 1,
+function() return var.get("fov") end,
+function(v) var.set("fov", v) player.fov(v) end)
+drag_setting_slider("lmin_slider", 0.04, 0.50, 0.02,
+function() return var.get("lmin") end,
+function(v) var.set("lmin", v) light.range(v, var.get("lmax")) end)
+drag_setting_slider("lmax_slider", 0.50, 1.50, 0.05,
+function() return var.get("lmax") end,
+function(v) var.set("lmax", v) light.range(var.get("lmin"), v) end)
 end
 function on_settings_tab()
 inv_tab = 2
@@ -144,7 +160,7 @@ for c = 0,2 do
 end
 ui.rect(cx-152*iu,cy+74*iu,420*iu,iu,0.22,0.28,0.31,1)
 ui.rect(cx+82*iu,cy-106*iu,iu,174*iu,0.24,0.30,0.33,1)
-for n = 1,12 do
+for n = 1,13 do
 local cell = craft_cells[n]
 if cell[3] == craft_category then
 local x = cx+(-106+cell[1]*68)*iu
@@ -269,17 +285,17 @@ end
 elseif inv_tab == 1 then
 craft_panel(cx,cy)
 elseif inv_tab == 2 then
-ui.text(cx+ctx(58,8),cy+108*iu,tu,0.90,0.94,0.96,1,"Settings")
-ui.text(cx+ctx(58,13),cy+54*iu,tu,0.65,0.74,0.79,1,"Field of view")
+ui.text(cx+ctx(58,8),cy+132*iu,tu,0.90,0.94,0.96,1,"Settings")
+ui.text(cx+ctx(58,13),cy+98*iu,tu,0.65,0.74,0.79,1,"Field of view")
+ui.text(cx+ctx(58,9),cy+46*iu,tu,0.65,0.74,0.79,1,"Min light")
+ui.text(cx+ctx(58,9),cy-6*iu,tu,0.65,0.74,0.79,1,"Max light")
 elseif inv_tab == 3 then
 inventory_bevel(cx-60*iu,cy+14*iu,60*iu,60*iu,false,hover=="fb_ore")
 inventory_bevel(cx+116*iu,cy+14*iu,60*iu,60*iu,false,hover=="fb_out")
-inventory_draw_icon(13,cx-30*iu,cy+44*iu,44*iu)
-for n = 1,4 do
-inventory_bevel(cx+(-58+(n-1)*60)*iu,cy-54*iu,52*iu,52*iu,false,false)
-end
-inventory_draw_icon(5,cx+28*iu,cy-28*iu,36*iu)
-inventory_draw_icon(7,cx+88*iu,cy-28*iu,36*iu)
+inventory_bevel(cx-60*iu,cy-54*iu,60*iu,60*iu,false,hover=="fb_f1")
+local cur_f = var.get("cur_f")
+local in_item = (cur_f > 0 and fget(cur_f,5) % 2 == 1) and 27 or 13
+inventory_draw_icon(in_item,cx-30*iu,cy+44*iu,44*iu)
 end
 local leave_hover = hover == "leave_save_btn"
 local lr = leave_hover and 0.45 or 0.30

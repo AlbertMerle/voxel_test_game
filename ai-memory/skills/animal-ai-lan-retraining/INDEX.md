@@ -1,0 +1,1 @@
+- animal-ai-lan-retraining.md: Retraining 59-observation pig/chicken PCNN policies with teacher imitation and offloading to LAN box agent-sandbox.

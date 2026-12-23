@@ -16,9 +16,13 @@ block_names = {
 [12] = "Oak Planks",
 [13] = "Crafting Table",
 [14] = "Furnace",
+[15] = "Cactus",
+[16] = "Chest",
 [20] = "Iron Ore",
 [21] = "Coal Ore",
 [22] = "Torch",
+[48] = "Wild Carrot Sprout",
+[49] = "Wild Carrot",
 [40] = "Oak Door",
 [41] = "Oak Door",
 [42] = "Fence Gate",
@@ -60,6 +64,9 @@ item_names = {
 [29] = "Oak Door",
 [30] = "Oak Fence",
 [31] = "Fence Gate",
+[32] = "Cactus",
+[33] = "Chest",
+[34] = "Wild Carrot",
 }
 function block_name(id)
 local name = block_names[id]

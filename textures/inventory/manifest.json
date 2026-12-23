@@ -158,6 +158,11 @@
     "rectangles": 44,
     "pixel_art": true
   },
+  "wild_carrot": {
+    "item": 34,
+    "rectangles": 50,
+    "pixel_art": true
+  },
   "furnace": {
     "item": 22,
     "rectangles": 120

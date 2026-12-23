@@ -6,12 +6,17 @@ import_script("main_menu.lua")
 import_script("multiplayer_menu.lua")
 import_script("inventory_pixels.lua")
 import_script("inventory_ui.lua")
+import_script("chat_ui.lua")
 import_script("blocks.lua")
 import_script("names.lua")
 import_script("game_audio.lua")
 import_script("chickens.lua")
+import_script("pigs.lua")
 import_script("caves.lua")
 import_script("weather.lua")
+import_script("desert.lua")
+import_script("chests.lua")
+import_script("wild_carrot.lua")
 import_model(0,"models/player.glb")
 import_model(1,"models/player_body.glb")
 import_model(2,"models/torch.glb")
@@ -29,6 +34,14 @@ import_model(13,"models/fence_post.glb")
 import_model(14,"models/fence_x.glb")
 import_model(15,"models/fence_z.glb")
 import_model(16,"models/fence_cross.glb")
+import_model(17,"models/pig.glb")
+import_model(18,"models/cactus.glb")
+import_model(19,"models/chest.glb")
+import_model(20,"models/wild_carrot_sprout.glb")
+import_model(21,"models/wild_carrot.glb")
+import_model(22,"models/wild_carrot_item.glb")
+import_ai_model(0,"models/pig_brain.pcnn")
+import_ai_model(1,"models/chicken_brain.pcnn")
 import_texture(0,"textures/block_stone.png")
 import_texture(1,"textures/block_dirt.png")
 import_texture(2,"textures/block_sand.png")
@@ -47,36 +60,50 @@ import_texture(14,"textures/icon_bars.png")
 import_texture(15,"textures/menu_panorama.png")
 import_shader(0,"clouds/blocky.glsl")
 import_audio(0,"sounds/step_grass.wav","effect")
-import_audio(1,"sounds/step_grass2.wav","effect")
-import_audio(2,"sounds/step_stone.wav","effect")
-import_audio(3,"sounds/mine_stone.wav","effect")
-import_audio(4,"sounds/mine_wood.wav","effect")
-import_audio(5,"sounds/mine_dirt.wav","effect")
-import_audio(6,"sounds/place_block.wav","effect")
-import_audio(7,"sounds/chicken_cluck.wav","effect")
-import_audio(8,"sounds/chicken_hurt.wav","effect")
-import_audio(9,"sounds/chicken_death.wav","effect")
-import_audio(10,"sounds/chicken_cluck2.wav","effect")
-import_audio(11,"sounds/chicken_peck.wav","effect")
-import_audio(12,"sounds/chicken_flap.wav","effect")
-import_audio(13,"sounds/step_sand.wav","effect")
-import_audio(14,"sounds/step_wood.wav","effect")
-import_audio(15,"sounds/mine_sand.wav","effect")
-import_audio(16,"sounds/break_stone.wav","effect")
-import_audio(17,"sounds/break_wood.wav","effect")
-import_audio(18,"sounds/break_dirt.wav","effect")
-import_audio(19,"sounds/break_sand.wav","effect")
-import_audio(20,"sounds/rain_loop.wav","ambience")
+import_audio(1,"sounds/step_stone.wav","effect")
+import_audio(2,"sounds/step_wood.wav","effect")
+import_audio(3,"sounds/step_sand.wav","effect")
+import_audio(4,"sounds/mine_dirt.wav","effect")
+import_audio(5,"sounds/mine_stone.wav","effect")
+import_audio(6,"sounds/mine_wood.wav","effect")
+import_audio(7,"sounds/break_dirt.wav","effect")
+import_audio(8,"sounds/break_stone.wav","effect")
+import_audio(9,"sounds/break_wood.wav","effect")
+import_audio(10,"sounds/break_sand.wav","effect")
+import_audio(11,"sounds/place_block.wav","effect")
+import_audio(12,"sounds/door_open.wav","effect")
+import_audio(13,"sounds/door_close.wav","effect")
+import_audio(14,"sounds/chest_open.wav","effect")
+import_audio(15,"sounds/chicken_cluck.wav","effect")
+import_audio(16,"sounds/chicken_hurt.wav","effect")
+import_audio(17,"sounds/chicken_death.wav","effect")
+import_audio(18,"sounds/chicken_flap.wav","effect")
+import_audio(19,"sounds/pig_oink.wav","effect")
+import_audio(20,"sounds/pig_hurt.wav","effect")
+import_audio(21,"sounds/pig_death.wav","effect")
+import_audio(22,"sounds/water_splash.wav","effect")
+import_audio(23,"sounds/water_swim.wav","effect")
+import_audio(24,"sounds/player_bone_crack.wav","effect")
+import_audio(25,"sounds/water_flow.wav","ambience")
+import_audio(26,"sounds/rain_loop.wav","ambience")
+import_audio(27,"sounds/wind_breeze.wav","ambience")
+import_audio(28,"sounds/wind_gust.wav","ambience")
+import_audio(29,"sounds/wind_howl.wav","ambience")
+import_audio(30,"sounds/night_crickets.wav","ambience")
+import_audio(31,"sounds/day_birds.wav","ambience")
 world_blocks = 90
 u = 1
 tu = 1
 iu = 1
 itu = 1
 function fit_ui(w,h)
-tu = 1
-iu = 1
-itu = 1
-return 1
+local k = math.min(w / 680, h / 380)
+if k < 0.75 then k = 0.75 end
+if k > 3.5 then k = 3.5 end
+tu = k
+iu = k
+itu = k
+return k
 end
 function relayout()
 gui.place("offhand","bottom",-203*u,10*u) gui.size("offhand",48*u,48*u)
@@ -175,43 +202,69 @@ gui.place("furn_bar","center",58*iu,44*iu) gui.size("furn_bar",104*iu,14*iu)
 gui.place("fb_out","center",146*iu,44*iu) gui.size("fb_out",60*iu,60*iu)
 gui.place("fi_out","center",146*iu,44*iu) gui.size("fi_out",44*iu,44*iu)
 gui.place("fc_out","center",154*iu,22*iu)
-gui.place("fb_f1","center",-32*iu,-28*iu) gui.size("fb_f1",52*iu,52*iu)
-gui.place("ff1","center",-32*iu,-28*iu) gui.size("ff1",36*iu,36*iu)
+gui.place("fb_f1","center",-30*iu,-24*iu) gui.size("fb_f1",60*iu,60*iu)
+gui.place("ff1","center",-30*iu,-24*iu) gui.size("ff1",40*iu,40*iu)
 gui.place("fb_f2","center",28*iu,-28*iu) gui.size("fb_f2",52*iu,52*iu)
 gui.place("ff2","center",28*iu,-28*iu) gui.size("ff2",36*iu,36*iu)
 gui.place("fb_f3","center",88*iu,-28*iu) gui.size("fb_f3",52*iu,52*iu)
 gui.place("ff3","center",88*iu,-28*iu) gui.size("ff3",36*iu,36*iu)
 gui.place("fb_f4","center",148*iu,-28*iu) gui.size("fb_f4",52*iu,52*iu)
 gui.place("ff4","center",148*iu,-28*iu) gui.size("ff4",36*iu,36*iu)
-gui.place("furn_heat_l","center",-76*iu,-78*iu)
-gui.place("furn_heat","center",68*iu,-74*iu) gui.size("furn_heat",216*iu,12*iu)
-gui.place("fov_bar","center",58*iu,24*iu) gui.size("fov_bar",240*iu,18*iu)
-gui.place("fov_slider","center",58*iu,24*iu) gui.size("fov_slider",240*iu,28*iu)
+gui.place("furn_heat_l","center",22*iu,-24*iu)
+gui.place("furn_heat","center",106*iu,-20*iu) gui.size("furn_heat",136*iu,12*iu)
+gui.place("fov_bar","center",58*iu,76*iu) gui.size("fov_bar",240*iu,16*iu)
+gui.place("fov_slider","center",58*iu,76*iu) gui.size("fov_slider",240*iu,24*iu)
+gui.place("lmin_bar","center",58*iu,24*iu) gui.size("lmin_bar",240*iu,16*iu)
+gui.place("lmin_slider","center",58*iu,24*iu) gui.size("lmin_slider",240*iu,24*iu)
+gui.place("lmax_bar","center",58*iu,-28*iu) gui.size("lmax_bar",240*iu,16*iu)
+gui.place("lmax_slider","center",58*iu,-28*iu) gui.size("lmax_slider",240*iu,24*iu)
+gui.text_scale("offhand_c",tu) gui.text_scale("hold_c",tu)
+gui.text_scale("inv_title",tu) gui.text_scale("inv_crafting",tu)
+gui.text_scale("settings_label",tu) gui.text_scale("leave_save_label",tu)
+gui.text_scale("craft_title",tu) gui.text_scale("craft_hint",tu) gui.text_scale("craft_empty",tu)
+gui.text_scale("furn_title",tu) gui.text_scale("furn_hint",tu)
+gui.text_scale("fc_ore",tu) gui.text_scale("fc_out",tu) gui.text_scale("furn_heat_l",tu)
+gui.text_scale("hc1",tu) gui.text_scale("hc2",tu) gui.text_scale("hc3",tu)
+gui.text_scale("hc4",tu) gui.text_scale("hc5",tu) gui.text_scale("hc6",tu)
+gui.place("pause_dim","center",0,0) gui.size("pause_dim",screen.width() + 4,screen.height() + 4)
+gui.place("pause_box","center",0,0) gui.size("pause_box",300*iu,250*iu)
+gui.place("pause_title","center",ctx(0,10) - 5*tu,86*iu) gui.text_scale("pause_title",tu*1.5)
+gui.place("pause_status","center",ctx(0,14),52*iu) gui.text_scale("pause_status",tu)
+gui.place("pause_resume","center",0,22*iu) gui.size("pause_resume",220*iu,32*iu) gui.text_scale("pause_resume",tu)
+gui.place("pause_save","center",0,-18*iu) gui.size("pause_save",220*iu,32*iu) gui.text_scale("pause_save",tu)
+gui.place("pause_menu_btn","center",0,-58*iu) gui.size("pause_menu_btn",220*iu,32*iu) gui.text_scale("pause_menu_btn",tu)
+gui.place("pause_exit_btn","center",0,-98*iu) gui.size("pause_exit_btn",220*iu,32*iu) gui.text_scale("pause_exit_btn",tu)
+gui.text_scale("ic7",tu) gui.text_scale("ic8",tu) gui.text_scale("ic9",tu)
+gui.text_scale("ic10",tu) gui.text_scale("ic11",tu) gui.text_scale("ic12",tu)
+gui.text_scale("ic13",tu) gui.text_scale("ic14",tu) gui.text_scale("ic15",tu)
+gui.text_scale("ic16",tu) gui.text_scale("ic17",tu) gui.text_scale("ic18",tu)
+gui.text_scale("ic19",tu) gui.text_scale("ic20",tu) gui.text_scale("ic21",tu)
 ra()
+chat_relayout()
+chest_relayout()
 end
 function sync_terrain_lod()
 local sh=screen.height()
-config.set("particles.max",24)
-config.set("lights.max",2)
-config.set("lod.shrink_above",0.72)
-config.set("lod.grow_below",0.5)
-if sh>=1000 then config.set("render.height",400) elseif sh>=700 then config.set("render.height",320) else config.set("render.height",0) end
 local tier=3
 if sh<360 then tier=1 elseif sh<520 then tier=2 end
 if menu_ui.lod_tier==tier then return end
 menu_ui.lod_tier=tier
+config.set("particles.max",24)
+config.set("lights.max",2)
+config.set("lod.far_ring",1)
+config.set("lod.governor",1)
+config.set("lod.shrink_above",0.80)
+config.set("lod.grow_below",0.68)
+config.set("lod.grow_hold",3.0)
 if tier==1 then
-config.set("lod.far_ring",1)
-world.render_distance(4,0)
-config.set("fog.start",40) config.set("fog.end",96)
-elseif tier==2 then
-config.set("lod.far_ring",1)
 world.render_distance(4,1)
-config.set("fog.start",48) config.set("fog.end",112)
+config.set("fog.start",48) config.set("fog.end",128)
+elseif tier==2 then
+world.render_distance(4,2)
+config.set("fog.start",60) config.set("fog.end",168)
 else
-config.set("lod.far_ring",1)
-world.render_distance(5,1)
-config.set("fog.start",56) config.set("fog.end",128)
+world.render_distance(4,2)
+config.set("fog.start",60) config.set("fog.end",168)
 end
 end
 function sync_ui()
@@ -221,6 +274,7 @@ if nu~=u or iu~=pi then u=nu relayout() end
 sync_terrain_lod()
 end
 function open_crafting_table()
+close_chest(false)
 if held_item > 0 then cancel_drag() end
 drag_release_pending = 0
 craft_category = 0
@@ -305,6 +359,14 @@ block.texture(13,3,13)
 block.define(14,110,110,115,1)
 block.mining(14,3,1,0,1)
 block.model(14,7,-1)
+block.define(15,46,138,56,3)
+block.mining(15,0.4,0,0,1)
+block.drops(15,15,1,1)
+block.model(15,18,-1)
+block.define(16,139,90,43,3)
+block.mining(16,1.5,2,0,1)
+block.model(16,19,-1)
+wild_carrot_defs()
 blocks_start()
 world.palette(1,1)
 world.palette(2,2)
@@ -325,21 +387,25 @@ gen.tree_density(0,"tundra")
 gen.tree_density(0,"desert")
 gen.ore(20,0,5,40,14,6)
 gen.ore(21,0,8,62,20,8)
+end
+if menu_ui.generated_seed ~= menu_ui.seed then
 random.seed(menu_ui.seed)
 world.generate(menu_ui.seed,3)
 menu_ui.generated_seed = menu_ui.seed
 end
-config.set("lod.far_ring",2)
+config.set("lod.far_ring",1)
 config.set("lod.governor",1)
-config.set("lod.shrink_above",0.92)
-config.set("lod.grow_below",0.72)
-config.set("lod.grow_hold",1.5)
+config.set("lod.shrink_above",0.80)
+config.set("lod.grow_below",0.68)
+config.set("lod.grow_hold",3.0)
 config.set("camera.near",0.08)
 config.set("fog.ease",1.5)
 menu_ui.lod_tier = nil
 sync_terrain_lod()
 chk_hp = 0 chk_flt = 0
 for s = 13,18 do chk_hit(s,0) end
+pig_hp = 0 pig_flt = 0
+for s = 22,25 do pig_hit(s,0) end
 -- Solo cave carving writes directly into terrain. A server room keeps its existing edits.
 cave_made = mp.in_game and 34 or 0 cave_step = 0 cave_len = 0 cave_r = 2
 cave_x = 0 cave_y = 0 cave_z = 0 cave_yaw = 0 cave_pitch = 0 cave_flag = 0
@@ -361,7 +427,8 @@ var.set("rgx",spawn_x + 0.5)
 var.set("rgz",spawn_z + 0.5)
 camera.look(spawn_x + 0.5,top + 3,spawn_z + 0.5,spawn_x + 6.5,top + 2,spawn_z + 6.5)
 player.speed(4)
-player.sprint(1.5)
+player.sprint(1)
+move_mode = 0
 player.jump(9)
 player.model(0,2)
 player.camera(0,0.28,0.14)
@@ -389,6 +456,9 @@ sel = 1
 mine_id_x = -1
 mine_id_y = -1
 mine_id_z = -1
+void_recover = 0
+cp_slot = 0
+cp_t = 0
 mp.mine_block = -1
 progress = 0
 mining = 0
@@ -467,8 +537,12 @@ var.new("f3o",0,0,999) var.new("f3n",0,0,999) var.new("f3p",0,-6,6)
 f4_fuel = 0
 var.new("f4o",0,0,999) var.new("f4n",0,0,999) var.new("f4p",0,-6,6)
 var.new("cur_f",0,0,4)
-var.new("fov",82,40,120)
+var.new("fov",82,50,105)
 player.fov(var.get("fov"))
+var.new("lmin",0.06,0.04,0.5)
+if var.get("lmin")<0.04 then var.set("lmin",0.06) end
+var.new("lmax",1.0,0.5,1.5)
+light.range(var.get("lmin"),var.get("lmax"))
 var.new("tod",9,0,24)
 var.set("dth",-1)
 var.set("fpk",top + 1)
@@ -538,6 +612,18 @@ gui.button("fov_slider","center",20,8,168,22,"","noop")
 gui.color("fov_slider",0.2,0.2,0.25,0.35)
 gui.show("fov_bar",0)
 gui.show("fov_slider",0)
+gui.bar("lmin_bar","center",20,-44,168,14,"lmin")
+gui.color("lmin_bar",0.28,0.28,0.34,1)
+gui.button("lmin_slider","center",20,-44,168,22,"","noop")
+gui.color("lmin_slider",0.2,0.2,0.25,0.35)
+gui.show("lmin_bar",0)
+gui.show("lmin_slider",0)
+gui.bar("lmax_bar","center",20,-96,168,14,"lmax")
+gui.color("lmax_bar",0.28,0.28,0.34,1)
+gui.button("lmax_slider","center",20,-96,168,22,"","noop")
+gui.color("lmax_slider",0.2,0.2,0.25,0.35)
+gui.show("lmax_bar",0)
+gui.show("lmax_slider",0)
 gui.panel("inv_cursor_h","bottom_left",0,0,1,1)
 gui.panel("inv_cursor_v","bottom_left",0,0,1,1)
 gui.color("inv_cursor_h",1,1,1,1)
@@ -653,6 +739,8 @@ gui.button("rc11","center",0,0,1,1,"","craft")
 gui.color("rc11",0,0,0,0)
 gui.button("rc12","center",0,0,1,1,"","craft")
 gui.color("rc12",0,0,0,0)
+gui.button("rc13","center",0,0,1,1,"","craft")
+gui.color("rc13",0,0,0,0)
 gui.button("craft_cat0","center",0,0,1,1,"","craft_cat")
 gui.color("craft_cat0",0,0,0,0)
 gui.button("craft_cat1","center",0,0,1,1,"","craft_cat")
@@ -688,11 +776,24 @@ gui.image("ff4","center",0,0,1,1,14)
 gui.text("furn_heat_l","center",0,0,(tu),"Fuel")
 gui.bar("furn_heat","center",0,0,1,1,"furn_fuel")
 gui.color("furn_heat",0.95,0.5,0.12,1)
+chest_ui_built = 0
+chest_ui_start()
 gui.hud()
 gui.close("inv")
 gui.menu("inv",true)
 inventory_ui_start()
 gui.hud()
+chat_built = 0
+chat_ui_start()
+gui.panel("pause_dim","center",0,0,1,1) gui.color("pause_dim",0,0,0,0.55) gui.layer("pause_dim",20)
+gui.panel("pause_box","center",0,0,1,1) gui.color("pause_box",0.11,0.14,0.17,0.96) gui.layer("pause_box",21)
+gui.text("pause_title","center",0,0,(tu*1.5),"Voxel Game") gui.color("pause_title",0.98,0.92,0.72,1) gui.layer("pause_title",22)
+gui.text("pause_status","center",0,0,(tu),"") gui.color("pause_status",0.62,0.88,0.68,1) gui.layer("pause_status",22)
+gui.button("pause_resume","center",0,0,1,1,"Resume Game","pause_resume") gui.color("pause_resume",0.22,0.34,0.28,1) gui.layer("pause_resume",22)
+gui.button("pause_save","center",0,0,1,1,"Save World","pause_save") gui.color("pause_save",0.18,0.25,0.31,1) gui.layer("pause_save",22)
+gui.button("pause_menu_btn","center",0,0,1,1,"Save & Main Menu","pause_quit_menu") gui.color("pause_menu_btn",0.22,0.24,0.28,1) gui.layer("pause_menu_btn",22)
+gui.button("pause_exit_btn","center",0,0,1,1,"Save & Quit Game","pause_quit_app") gui.color("pause_exit_btn",0.35,0.18,0.18,1) gui.layer("pause_exit_btn",22)
+show_pause_menu(0)
 gui.close("inv")
 gui.panel("death_black","center",0,0,screen.width(),screen.height())
 gui.color("death_black",0,0,0,0)
@@ -708,7 +809,22 @@ gui.close("inv")
 close_hotbar_picker()
 end
 relayout()
+chat_reset()
+desert_reset()
+wild_carrot_reset()
+chest_reset()
+reset_death_state()
+void_recover = 0
+cp_slot = 0
+if menu_ui.slot >= 1 and menu_ui.slot <= 6 then cp_slot = menu_ui.slot + 6 end
+cp_t = 5.0
+was_in_water = 0
+water_audio_stop()
+prev_player_y = nil
+water_fall_cap = -1
+config.set("player.max_fall",0)
 event.key("tab","toggle_inv")
+event.key("up","chat_toggle")
 event.key("wheel_up","prev_item")
 event.key("wheel_down","next_item")
 event.key("F","offhand")
@@ -716,7 +832,7 @@ event.key("R","swap_offhand")
 event.key("left","prev_item")
 event.key("right","next_item")
 event.key("E","door")
-event.every(2,"flock")
+event.every(0.5,"flock")
 ra()
 sky.hour(9)
 sky.speed(1)
@@ -734,18 +850,26 @@ sky.cloud_show(1,0)
 update_clouds(0)
 light.palette(0,0.52,0.72,0.95)
 light.palette(1,0.95,0.55,0.35)
-light.palette(2,0.08,0.11,0.22)
-light.ambient(0.42,0.24,0.12)
+light.palette(2,0.04,0.06,0.14)
+light.ambient(0.75,0.12,0.08)
 light.sun_strength(0.85)
+shadow.enable(0)
+light.range(var.get("lmin"),var.get("lmax"))
 weather_init()
+menu_ui.leaving_save = nil
+menu_ui.quit_after_save = nil
+menu_ui.sync_after_load = false
+menu_ui.loaded_world = false
 if not mp.in_game and menu_ui.slot >= 1 and menu_ui.slot <= 6 then
+config.set("save.tables",1)
 menu_ui.seeds = {seed1,seed2,seed3,seed4,seed5,seed6}
 local has_world = save.exists(1, menu_ui.slot)
 local has_player = save.exists(0, menu_ui.slot)
-if has_world == 1 then save.read(1, menu_ui.slot) end
+if has_world == 1 then save.read(1, menu_ui.slot) cave_made = 34 end
 if has_player == 1 then save.read(0, menu_ui.slot) end
 if has_world == 1 or has_player == 1 then
 menu_ui.sync_after_load = true
+menu_ui.loaded_world = (has_world == 1)
 end
 elseif mp.in_game and mp.address then
 menu_ui.seeds = {seed1,seed2,seed3,seed4,seed5,seed6}
@@ -774,14 +898,23 @@ if item == 24 then m = 4 h = 0.85 end
 if item == 25 then m = 5 h = 0.9 end
 if item == 26 then m = 6 h = 0.9 end
 if item == 22 then m = 7 end
+if item == 34 then m = 22 h = 0.42 end
 if m < 0 and ib(item) == 0 then entity.remove(slot) return end
 entity.spawn(slot,0,0,0,h,h,h,1,1,1)
 entity.solid(slot,0)
 entity.color(slot,tint(0,item),tint(1,item),tint(2,item))
 if item == 22 then entity.color(slot,1,1,1) end
 if m >= 0 then entity.model(slot,m) else entity.model(slot,-1) entity.texture(slot,itx(item)) end
-if m >= 0 then entity.attach(slot,0,bone,0,-0.75 + h*0.2,-0.1) else entity.attach(slot,0,bone,0,-0.72 - h*0.5,-0.06 - h*0.5) end
+if m >= 3 and m <= 6 then
+entity.attach(slot,0,bone,0,-0.72,0.08)
+entity.attach_turn(slot,65,0,0)
+elseif m >= 0 then
+entity.attach(slot,0,bone,0,-0.72,0.08)
 entity.attach_turn(slot,0,0,0)
+else
+entity.attach(slot,0,bone,0,-0.72 - h*0.5,0.06)
+entity.attach_turn(slot,0,0,0)
+end
 if mp.in_game then net.own(slot - 18,slot) end
 end
 function update_hands()
@@ -888,6 +1021,10 @@ end
 return 0
 end
 function sw(k,s,v)
+sw_raw(k,s,v)
+chest_write_slot(k,s,v)
+end
+function sw_raw(k,s,v)
 if k==0 then
 if s==1 then slot_i1 = v end
 if s==2 then slot_i2 = v end
@@ -936,7 +1073,12 @@ end
 end
 function ra()
 local inv = 0
-if inv_tab == 0 then inv = 1 end
+if inv_tab == 0 or inv_tab == 4 then inv = 1 end
+if chest_ui_built == 1 then
+local ch_on = (inv_tab == 4) and 1 or 0
+gui.show("chest_header",ch_on)
+gui.show("chest_page_btn",ch_on)
+end
 local on = 0
 on = 0
 if slot_i1 > 0 then on = 1 gui.texture("hi1",itx(slot_i1)) gui.color("hi1",tint(0,slot_i1),tint(1,slot_i1),tint(2,slot_i1),1) end
@@ -1028,7 +1170,17 @@ if inv == 1 and slot_i21 > 0 then on = 1 gui.texture("ii21",itx(slot_i21)) gui.c
 gui.show("ii21",on*(1-inventory_has_icon(slot_i21))) gui.show("ic21",on)
 rc()
 rf()
-if inv_tab == 2 then gui.show("fov_bar",1) gui.show("fov_slider",1) gui.color("settings_tab",0.25,0.39,0.34,1) gui.color("fov_bar",0.35,0.55,0.95,1) else gui.show("fov_bar",0) gui.show("fov_slider",0) gui.color("settings_tab",0.14,0.19,0.23,1) end
+if inv_tab == 2 then
+gui.show("fov_bar",1) gui.show("fov_slider",1) gui.color("fov_bar",0.35,0.55,0.95,1)
+gui.show("lmin_bar",1) gui.show("lmin_slider",1) gui.color("lmin_bar",0.45,0.72,0.55,1)
+gui.show("lmax_bar",1) gui.show("lmax_slider",1) gui.color("lmax_bar",0.85,0.72,0.35,1)
+gui.color("settings_tab",0.25,0.39,0.34,1)
+else
+gui.show("fov_bar",0) gui.show("fov_slider",0)
+gui.show("lmin_bar",0) gui.show("lmin_slider",0)
+gui.show("lmax_bar",0) gui.show("lmax_slider",0)
+gui.color("settings_tab",0.14,0.19,0.23,1)
+end
 var.set("held_n",held_n)
 if var.get("off_i") > 0 then gui.texture("offhand_i",itx(var.get("off_i"))) gui.color("offhand_i",tint(0,var.get("off_i")),tint(1,var.get("off_i")),tint(2,var.get("off_i")),1) gui.show("offhand_i",1-inventory_has_icon(var.get("off_i"))) gui.show("offhand_c",1) else gui.show("offhand_i",0) gui.show("offhand_c",0) end
 if held_item > 0 then gui.texture("hold_i",itx(held_item)) gui.color("hold_i",tint(0,held_item),tint(1,held_item),tint(2,held_item),1) gui.show("hold_i",1-inventory_has_icon(held_item)) gui.show("hold_c",1) else gui.show("hold_i",0) gui.show("hold_c",0) end
@@ -1112,8 +1264,8 @@ return
 end
 local pointer_x = mouse.x()
 local pointer_y = mouse.y()
-gui.place("inv_cursor_h","bottom_left",pointer_x - 5,pointer_y - 1)
-gui.place("inv_cursor_v","bottom_left",pointer_x - 1,pointer_y - 5)
+gui.place("inv_cursor_h","bottom_left",pointer_x - 5*u,pointer_y - 1*u)
+gui.place("inv_cursor_v","bottom_left",pointer_x - 1*u,pointer_y - 5*u)
 if mouse.left_pressed() then
 drag_release_pending = 0
 local s = slot_under_pointer()
@@ -1133,7 +1285,7 @@ elseif s ~= drag_source then
 click_slot(s)
 end
 end
-if held_item > 0 then gui.place("hold_i","bottom_left",pointer_x - 16,pointer_y - 16) gui.place("hold_c","bottom_left",pointer_x + 12,pointer_y - 16) end
+if held_item > 0 then gui.place("hold_i","bottom_left",pointer_x - 16*iu,pointer_y - 16*iu) gui.place("hold_c","bottom_left",pointer_x + 12*iu,pointer_y - 16*iu) end
 end
 function select_hotbar(slot)
 progress = 0
@@ -1148,6 +1300,8 @@ function on_prev_item()
 select_hotbar((sel + 4) % 6 + 1)
 end
 function on_toggle_inv()
+if chat_open == 1 then return end
+close_chest(false)
 at_table = 0 ra()
 if var.get("dth") >= 0 then return end
 close_hotbar_picker()
@@ -1157,6 +1311,7 @@ gui.toggle("inv")
 end
 function on_tab()
 local id = gui.hover()
+close_chest(false)
 if held_item > 0 then cancel_drag() end
 drag_release_pending = 0
 if id == "tab_inventory" then inv_tab = 0 end
@@ -1278,6 +1433,8 @@ a = recipe_ready(7,4,30,3,8,2)
 inv_recipe[11]=a inv_out[11]=30
 a = recipe_ready(7,2,31,1,8,4)
 inv_recipe[12]=a inv_out[12]=31
+a = recipe_ready(7,8,33,1,0,0)
+inv_recipe[13]=a inv_out[13]=33
 craft_gate()
 local c0 = (crafting == 1 and craft_category == 0) and 1 or 0
 local c1 = (crafting == 1 and craft_category == 1) and 1 or 0
@@ -1287,6 +1444,7 @@ gui.place("rc3","center",-38*iu,28*iu) gui.size("rc3",58*iu,58*iu) gui.show("rc3
 gui.place("rc4","center",30*iu,28*iu) gui.size("rc4",58*iu,58*iu) gui.show("rc4",c0*inv_recipe[4])
 gui.place("rc2","center",-106*iu,-40*iu) gui.size("rc2",58*iu,58*iu) gui.show("rc2",c0*inv_recipe[2])
 gui.place("rc9","center",-38*iu,-40*iu) gui.size("rc9",58*iu,58*iu) gui.show("rc9",c0*inv_recipe[9])
+gui.place("rc13","center",30*iu,-40*iu) gui.size("rc13",58*iu,58*iu) gui.show("rc13",c0*inv_recipe[13])
 gui.place("rc10","center",-106*iu,28*iu) gui.size("rc10",58*iu,58*iu) gui.show("rc10",c1*inv_recipe[10])
 gui.place("rc11","center",-38*iu,28*iu) gui.size("rc11",58*iu,58*iu) gui.show("rc11",c1*inv_recipe[11])
 gui.place("rc12","center",30*iu,28*iu) gui.size("rc12",58*iu,58*iu) gui.show("rc12",c1*inv_recipe[12])
@@ -1316,6 +1474,7 @@ if id == "rc10" then craft_recipe(7,6,29,3,0,0) end
 if id == "rc11" then craft_recipe(7,4,30,3,8,2) end
 if id == "rc12" then craft_recipe(7,2,31,1,8,4) end
 if id == "rc9" then craft_recipe(1,8,22,1,0,0) end
+if id == "rc13" then craft_recipe(7,8,33,1,0,0) end
 local t = -1
 if id == "rc5" then t = 0 end
 if id == "rc6" then t = 1 end
@@ -1415,6 +1574,7 @@ fset(i,1,0) fset(i,2,-1) fset(i,3,0)
 ra()
 end
 function open_furnace(x,y,z)
+close_chest(false)
 if held_item > 0 then cancel_drag() end
 drag_release_pending = 0
 local i = ffd(x,y,z)
@@ -1482,18 +1642,16 @@ gui.show("fb_ore",on) gui.show("fi_ore",0) gui.show("fc_ore",on)
 gui.show("furn_bar",on)
 gui.show("fb_out",on) gui.show("fi_out",on) gui.show("fc_out",on)
 gui.show("fb_f1",on) gui.show("ff1",on)
-gui.show("fb_f2",on) gui.show("ff2",0)
-gui.show("fb_f3",on) gui.show("ff3",0)
-gui.show("fb_f4",on) gui.show("ff4",on)
+gui.show("fb_f2",0) gui.show("ff2",0)
+gui.show("fb_f3",0) gui.show("ff3",0)
+gui.show("fb_f4",0) gui.show("ff4",0)
 gui.show("furn_heat_l",on) gui.show("furn_heat",on)
 if on == 0 then return end
 gui.size("inv_bg",400*u,242*u)
 gui.size("inv_sidebar",104*u,242*u)
 gui.color("fi_out",0.88,0.91,0.94,1)
-gui.color("ff1",1,1,1,0.25 + 0.75*math.min(ic(11),1))
-gui.color("ff2",1,1,1,0.25 + 0.75*math.min(ic(5),1))
-gui.color("ff3",1,1,1,0.25 + 0.75*math.min(ic(7),1))
-gui.color("ff4",0.62,0.45,0.28,0.25 + 0.75*math.min(ic(8),1))
+local has_fuel = math.min(ic(11) + ic(5) + ic(7) + ic(8),1)
+gui.color("ff1",1,1,1,0.25 + 0.75*has_fuel)
 end
 function on_furn()
 local f = var.get("cur_f")
@@ -1505,10 +1663,13 @@ if voxel.get(x,y,z) ~= 14 then furnace_remove(x,y,z) return end
 local id = gui.hover()
 local item = 0
 local seconds = 1
-if id == "fb_f1" then item = 11 seconds = 48 end
-if id == "fb_f2" then item = 5 seconds = 12 end
-if id == "fb_f3" then item = 7 seconds = 9 end
-if id == "fb_f4" then item = 8 seconds = 3 end
+if id == "fb_f1" then
+seconds = 6
+if ic(11) > 0 then item = 11
+elseif ic(5) > 0 then item = 5
+elseif ic(7) > 0 then item = 7
+elseif ic(8) > 0 then item = 8 end
+end
 if id == "fb_ore" then
 item = 13
 if ic(13) == 0 and ic(27) > 0 then item = 27 end
@@ -1625,11 +1786,24 @@ var.set("wsx",sx)
 var.set("wsy",sy)
 var.set("wsz",sz)
 end
+function reset_death_state()
+var.set("dth",-1)
+if var.get("health") <= 0 then var.set("health",100) end
+gui.show("death_black",0)
+gui.show("death_title",0)
+gui.color("death_black",0,0,0,0)
+gui.color("death_title",1,1,1,0)
+end
 function damage_player(amount)
-if var.get("dth") < 0 and amount > 0 then var.add("health",-amount) end
+if var.get("dth") < 0 and amount > 0 then
+var.add("health",-amount)
+play_sfx(24, 0.32, 0, 1.0)
+end
 end
 function begin_death()
+close_chest(true)
 var.set("dth",0)
+play_sfx(24, 0.38, 0, 0.78)
 if held_item > 0 then cancel_drag() end
 gui.close("inv")
 close_hotbar_picker()
@@ -1649,11 +1823,24 @@ entity.place(0,0,-10000,0)
 gui.show("death_black",1)
 gui.show("death_title",1)
 end
+function player_in_water()
+local bx = math.floor(player.get(0))
+local y = player.get(1)
+local bz = math.floor(player.get(2))
+if voxel.get(bx,math.floor(y + 0.1),bz) == 6 or voxel.get(bx,math.floor(y + 0.9),bz) == 6 then return 1 end
+return 0
+end
 function update_health(dt)
 gui.size("death_black",screen.width() + 4,screen.height() + 4)
 if var.get("dth") < 0 then
 local y = player.get(1)
 local grounded = player.get(8)
+local in_w = player_in_water()
+if in_w == 1 then
+var.set("fpk",y)
+if water_fall_cap ~= 1 then water_fall_cap = 1 config.set("player.max_fall",2.2) end
+else
+if water_fall_cap ~= 0 then water_fall_cap = 0 config.set("player.max_fall",0) end
 if grounded < 0.5 then
 var.set("fpk",math.max(var.get("fpk"),y))
 else
@@ -1665,8 +1852,9 @@ end
 end
 var.set("fpk",y)
 end
+end
 var.set("wg",grounded)
-if y < -40 then damage_player(100) end
+if y < -40 or y > 256 then void_recover = 1 damage_player(100) end
 if var.get("health") <= 0 then begin_death() end
 end
 if var.get("dth") < 0 then return 0 end
@@ -1686,13 +1874,46 @@ end
 if var.get("dth") >= 3.8 then black = math.max(0,1 - (var.get("dth") - 3.8) / 1.8) title = math.max(0,1 - (var.get("dth") - 3.8) / 0.6) end
 gui.color("death_black",0,0,0,black)
 gui.color("death_title",1,1,1,title)
-if var.get("dth") >= 5.6 then var.set("dth",-1) player.freeze(0) entity.attach(0,-1,-1,0,-0.22,-0.30) gui.show("death_black",0) gui.show("death_title",0) gui.show("ch_h",1) gui.show("ch_v",1) end
+if var.get("dth") >= 5.6 then
+var.set("dth",-1)
+player.freeze(0)
+entity.attach(0,-1,-1,0,-0.22,-0.30)
+gui.show("death_black",0)
+gui.show("death_title",0)
+gui.show("ch_h",1)
+gui.show("ch_v",1)
+if void_recover == 1 then
+void_recover = 0
+if cp_slot > 0 and save.exists(0,cp_slot) == 1 then
+save.read(0,cp_slot)
+elseif menu_ui.slot >= 1 and menu_ui.slot <= 6 and save.exists(0,menu_ui.slot) == 1 then
+save.read(0,menu_ui.slot)
+end
+end
+end
 return 1
 end
 function update(dt)
 if not hotbar_touch then hotbar_touch = input_device()=="touch" end
+if gui.is_open("title") and not gui.is_open("world_slots") and not menu_ui.leaving_save and ((menu_ui.phase ~= 1 and menu_ui.phase ~= 5) or menu_ui.slot ~= 0) then
+menu_ui = {phase=1,slot=0,seed=(menu_ui and menu_ui.seed or 1),w=0,h=0,focus=0,title_focus=1}
+mp = {page=1,selected=0,remotes={},torches={}}
+refresh_world_labels()
+end
 if menu_ui.phase~=4 then menu_tick() return end
-if menu_ui.leaving_save then
+local chk_px = player.get(0)
+local chk_py = player.get(1)
+local chk_pz = player.get(2)
+if chk_py < -40 or chk_py > 256 or chk_px < -100 or chk_px > world_blocks + 100 or chk_pz < -100 or chk_pz > world_blocks + 100 then
+local rx = math.min(math.max(chk_px, 2), world_blocks - 2)
+local rz = math.min(math.max(chk_pz, 2), world_blocks - 2)
+local top = voxel.top(rx, rz)
+camera.look(rx, top + 3, rz, rx + 6, top + 2, rz + 6)
+camera.release(0)
+var.set("fpk", top + 1)
+var.set("wg", 1)
+end
+if menu_ui.leaving_save and gui.is_open("title") then
 if menu_ui.leaving_save == 1 and save.ok() == 0 then
 menu_ui.leaving_save = 2
 return
@@ -1703,11 +1924,48 @@ mp.tags = {}
 net.leave()
 mp.in_game = false
 end
+if menu_ui.quit_after_save then
+app.quit()
+else
 return_to_menu()
+end
 return
 end
-if menu_ui.sync_after_load then
+if menu_ui.leaving_save then
+menu_ui.leaving_save = nil
+menu_ui.quit_after_save = nil
+end
+if menu_ui.sync_after_load or entity.alive(0) == 0 then
 menu_ui.sync_after_load = false
+menu_ui.phase = 4
+reset_death_state()
+player.freeze(0)
+void_recover = 0
+cp_slot = 0
+if menu_ui.slot >= 1 and menu_ui.slot <= 6 then cp_slot = menu_ui.slot + 6 end
+cp_t = 5.0
+if chests == nil then chests = {} end
+if cactus_list == nil then cactus_list = {} end
+if desert_chunks == nil then desert_chunks = {} end
+if menu_ui.loaded_world or entity.alive(0) == 0 then
+menu_ui.loaded_world = false
+cave_made = 34
+if not desert_chunks._init then
+desert_mark_loaded_area(player.get(0),player.get(2),4)
+end
+end
+local px = player.get(0)
+local py = player.get(1)
+local pz = player.get(2)
+if py < -20 or py > 256 or px < 0 or px > world_blocks or pz < 0 or pz > world_blocks then
+local rx = math.min(math.max(px, 2), world_blocks - 2)
+local rz = math.min(math.max(pz, 2), world_blocks - 2)
+local top = voxel.top(rx, rz)
+camera.look(rx, top + 3, rz, rx + 6, top + 2, rz + 6)
+camera.release(0)
+var.set("fpk", top + 1)
+var.set("wg", 1)
+end
 if not mp.in_game then sky.hour(var.get("tod")) end
 weather_init()
 if menu_ui.seeds ~= nil then
@@ -1733,9 +1991,31 @@ gui.close("inv")
 relayout()
 ra()
 end
+if pause_save_pending == 1 then
+pause_save_pending = 0
+if save.ok() == 1 then gui.say("pause_status","World saved!") else gui.say("pause_status","Save failed.") end
+end
+if key_pressed("escape") or pad_pressed("menu") then
+if pause_open then
+on_pause_resume()
+elseif chat_open == 1 then
+chat_close()
+elseif gui.is_open("inv") then
+close_chest(false)
+if held_item > 0 then cancel_drag() end
+drag_release_pending = 0
+gui.close("inv")
+elseif gui.is_open("hotbar_pick") then
+close_hotbar_picker()
+else
+open_pause_menu()
+end
+return
+end
 if mp.in_game and not mp_update_world() then return end
+if pause_open then sync_ui() return end
 local tod_h = var.get("tod") + dt * 0.04
-if tod_h >= 24 then tod_h = tod_h - 24 end
+if tod_h >= 24 then tod_h = tod_h - 24 cactus_day = cactus_day + 1 end
 var.set("tod",tod_h)
 sync_ui()
 update_clouds(dt)
@@ -1748,18 +2028,101 @@ while left > 0 and cave_made < 34 do
 if cave_step <= 0 then cave_begin() else cave_advance() left = left - 1 end
 end
 end
+local fall_pk = var.get("fpk")
 if update_health(dt) == 1 then return end
+if cp_slot > 0 and not mp.in_game and player.get(8) >= 0.5 and player.get(1) > 0 and player.get(1) < 119 then
+cp_t = cp_t + dt
+if cp_t >= 5 then
+cp_t = 0
+save.write(0,cp_slot)
+end
+end
 local picking = update_hotbar_picker()
 update_inventory()
+if var.get("dth") < 0 and (entity.alive(0) == 0 or entity.attached(0) ~= -1) then
+if entity.alive(0) == 0 then
+entity.spawn(0,player.get(0),player.get(1),player.get(2),1,1.5,0.5,1,1,1)
+end
+entity.model(0,1)
+entity.solid(0,0)
+entity.attach(0,-1,-1,0,-0.22,-0.30)
+body_clip = -1
+end
 update_hands()
+local tod = var.get("tod")
+local pl = 1.0
+if tod < 5 or tod >= 19 then pl = 0.72
+elseif tod < 7 then pl = 0.72 + (tod - 5) * 0.14
+elseif tod >= 17 then pl = 1.0 - (tod - 17) * 0.14 end
+local px_i = math.floor(player.get(0)) local pz_i = math.floor(player.get(2))
+if player.get(1) + 1.5 < voxel.top(px_i,pz_i) and pl > 0.55 then pl = 0.55 end
+local hi = var.get("hand_i") local oi = var.get("off_s")
+if (hi == 12 or oi == 12) and pl < 0.88 then pl = 0.88 end
+if entity.alive(0) == 1 then entity.color(0,pl,pl,pl) end
+if entity.alive(20) == 1 and hi > 0 and hi ~= 12 then entity.color(20,tint(0,hi)*pl,tint(1,hi)*pl,tint(2,hi)*pl) end
+if entity.alive(21) == 1 and oi > 0 and oi ~= 12 then entity.color(21,tint(0,oi)*pl,tint(1,oi)*pl,tint(2,oi)*pl) end
 update_fov_slider()
 local x = player.get(0)
 local y = player.get(1)
 local z = player.get(2)
 local speed = player.get(7)
 local grounded = player.get(8)
+desert_tick(x,z)
+wild_carrot_tick(x,z)
+if chat_open == 1 and key_pressed("ctrl") then chat_close() end
 local menu_open = 0
-if gui.is_open("inv") or picking then menu_open = 1 end
+if gui.is_open("inv") or picking or chat_open == 1 then menu_open = 1 end
+local next_mode = 0
+if menu_open == 0 then
+if key_down("shift") then
+next_mode = 2
+if grounded >= 0.5 then
+local fwd = (key_down("w") and 1 or 0) - (key_down("s") and 1 or 0)
+local str = (key_down("d") and 1 or 0) - (key_down("a") and 1 or 0)
+if fwd == 0 and str == 0 and pad_connected() then
+str = pad_axis("left_x")
+fwd = pad_axis("left_y")
+end
+local yaw = player.get(9)
+local wx = fwd * math.sin(yaw) + str * math.cos(yaw)
+local wz = fwd * math.cos(yaw) - str * math.sin(yaw)
+local wl = math.sqrt(wx * wx + wz * wz)
+if wl > 0.05 then
+wx = wx / wl
+wz = wz / wl
+local bx = math.floor(x)
+local bz = math.floor(z)
+local uy = math.floor(y + 0.1) - 1
+local nx = math.floor(x + wx * 0.34)
+local nz = math.floor(z + wz * 0.34)
+if nx ~= bx or nz ~= bz then
+local nb = voxel.get(nx,uy,nz)
+if nb == 0 or nb == 6 then next_mode = 3 end
+end
+end
+end
+elseif key_down("ctrl") then
+next_mode = 1
+end
+end
+if next_mode ~= move_mode then
+move_mode = next_mode
+if next_mode == 3 then
+player.speed(0)
+config.set("player.eye",1.35)
+elseif next_mode == 2 then
+player.speed(1.2)
+config.set("player.eye",1.35)
+elseif next_mode == 1 then
+player.speed(6)
+config.set("player.eye",0)
+else
+player.speed(4)
+config.set("player.eye",0)
+end
+end
+ambient_tick(dt, menu_open)
+water_audio_tick(dt,y,speed,player_in_water(),fall_pk,menu_open)
 step_tick(dt,x,y,z,speed,grounded,menu_open)
 mine_tick(dt)
 local reach = 5
@@ -1769,9 +2132,14 @@ mining = 0
 local punch = -1
 if menu_open == 0 and key_down("left_click") then
 punch = entity.pick(5)
-if key_pressed("left_click") then hit_chicken(entity.pick(4)) end
+if key_pressed("left_click") then
+local picked = entity.pick(4)
+hit_chicken(picked)
+hit_pig(picked)
+end
 end
 chicken_tick(dt)
+pig_tick(dt)
 if chk_flt > 0 and mp_world_host() then
 chk_flt = chk_flt - dt
 if chk_flt <= 0 then
@@ -1781,7 +2149,7 @@ if entity.alive(s) == 1 then entity.color(s,1,1,1) end
 end
 end
 end
-if menu_open == 0 and hit == 1 and key_down("left_click") and (punch < 13 or punch > 18) then
+if menu_open == 0 and hit == 1 and key_down("left_click") and (punch < 13 or punch > 18) and (punch < 22 or punch > 25) then
 local bx = voxel.target(reach,1)
 local by = voxel.target(reach,2)
 local bz = voxel.target(reach,3)
@@ -1810,13 +2178,18 @@ local drop = id
 if id == 2 then drop = 3 end
 local item = block_item(drop)
 if id == 21 then item = 11 end
-if item > 0 then add_item(item,1) end
+if id == 11 then item = 0 end
+if item > 0 then
+if id == 48 or id == 49 then wild_carrot_drop(bx,by,bz) else add_item(item,1) end
+end
 end
 voxel.put(bx,by,bz,0,0)
 break_sound(id)
 if is_fence(id) then fence_touch(bx,by,bz) end
 if id == 22 then drop_torch_light(bx,by,bz) end
 if id == 14 then furnace_remove(bx,by,bz) end
+if id == 16 then chest_remove(bx,by,bz) end
+cactus_break_above(bx,by,bz)
 progress = 0
 end
 end
@@ -1826,23 +2199,41 @@ mine_stop()
 end
 gui.show("mine_bar",mining)
 if place_t > 0 then place_t = place_t - dt end
-local ate = 0
-if menu_open == 0 and key_pressed("right_click") and sg(0,sel) == 28 and sg(1,sel) > 0 then
-ate = 1
-local h = var.get("health") + 25
-if h > 100 then h = 100 end
-var.set("health",h)
-use_selected()
-end
-if ate == 0 and menu_open == 0 and hit == 1 and key_pressed("right_click") then
+if menu_open == 0 and key_pressed("right_click") then
+local shift_held = key_down("shift")
+local acted = 0
+if hit == 1 and not shift_held then
 local tx = voxel.target(reach,1)
 local ty = voxel.target(reach,2)
 local tz = voxel.target(reach,3)
-if voxel.get(tx,ty,tz) == 13 then
-open_crafting_table()
-elseif voxel.get(tx,ty,tz) == 14 then
-open_furnace(tx,ty,tz)
-elseif sg(1,sel) > 0 and ib(sg(0,sel)) > 0 then
+local tid = voxel.get(tx,ty,tz)
+if tid == 13 then
+open_crafting_table() acted = 1
+elseif tid == 14 then
+open_furnace(tx,ty,tz) acted = 1
+elseif tid == 16 then
+open_chest(tx,ty,tz) acted = 1
+elseif tid == 40 or tid == 41 then
+door_toggle(tx,ty,tz) acted = 1
+elseif tid == 42 or tid == 43 then
+gate_toggle(tx,ty,tz) acted = 1
+end
+end
+if acted == 0 and (sg(0,sel) == 28 or sg(0,sel) == 34) and sg(1,sel) > 0 then
+acted = 1
+local food = sg(0,sel)
+local heal = 25
+if food == 34 then heal = 10 end
+local h = var.get("health") + heal
+if h > 100 then h = 100 end
+var.set("health",h)
+if food == 34 then play_sfx(7,0.35,0,1.5) end
+use_selected()
+end
+if acted == 0 and hit == 0 and not shift_held then
+nearest_door()
+end
+if acted == 0 and hit == 1 and sg(1,sel) > 0 and ib(sg(0,sel)) > 0 then
 local px = voxel.target(reach,4)
 local py = voxel.target(reach,5)
 local pz = voxel.target(reach,6)
@@ -1851,12 +2242,17 @@ if px < x + 0.35 and px + 1 > x - 0.35 and pz < z + 0.35 and pz + 1 > z - 0.35 a
 if ib(sg(0,sel)) == 14 and ffd(0,-1,0) == 0 then blocked = 1 end
 local pb = place_id(sg(0,sel),px,py,pz)
 if (pb == 40 or pb == 41) and voxel.get(px,py + 1,pz) ~= 0 then blocked = 1 end
+if pb == 15 then
+local cb = voxel.get(px,py - 1,pz)
+if cb ~= 4 and cb ~= 15 then blocked = 1 end
+end
 if blocked == 0 then
 voxel.put(px,py,pz,pb,0)
 if voxel.get(px,py,pz) == pb then
 place_sound(pb)
 if pb == 22 then light_torch_at(px,py,pz) if mp.in_game then net.send(2,px,py,pz) end end
 if pb == 14 then furnace_add(px,py,pz) end
+if pb == 15 then cactus_on_place(px,py,pz) end
 if is_fence(pb) then fence_touch(px,py,pz) end
 use_selected() place_t = 0.3 body_clip = -1 player.play(4,1)
 end
@@ -1884,6 +2280,7 @@ end
 end
 
 function start()
+input.escape(1)
 hotbar_touch = input_device()=="touch"
 menu_start()
 end

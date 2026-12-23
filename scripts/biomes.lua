@@ -72,6 +72,13 @@ function biome_plant_tree(tx, tz, top, r)
             if dx * dx + dz * dz < 9 then return false end
         end
     end
+    for s = 22, 25 do
+        if entity.alive(s) == 1 then
+            local dx = entity.get(s, 0) - (tx + 0.5)
+            local dz = entity.get(s, 2) - (tz + 0.5)
+            if dx * dx + dz * dz < 9 then return false end
+        end
+    end
 
     local trunk_h = 5 + math.floor(r * 3)
     if trunk_h > 7 then trunk_h = 7 end

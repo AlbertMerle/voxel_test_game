@@ -40,7 +40,7 @@ function weather_stop()
     weather_mp_synced = false
     weather_last_packed = -1
     weather_skybox_mode = nil
-    stop_sound(20)
+    stop_sound(26)
     particle.clear(14)
     particle.clear(15)
     weather.rain(0)
@@ -95,16 +95,16 @@ function weather_apply(r)
         particle.rate(14, 256 * r)
         if not weather_sound_on then
             weather_sound_on = true
-            play_sound(20, 0.26 * r, 0, true)
+            play_sound(26, 0.26 * r, 0, true)
         else
-            set_sound_volume(20, 0.26 * r)
+            set_sound_volume(26, 0.26 * r)
         end
     else
         particle.rate(15, 0)
         particle.rate(14, 0)
         if weather_sound_on then
             weather_sound_on = false
-            stop_sound(20)
+            stop_sound(26)
         end
     end
 
@@ -132,7 +132,7 @@ function weather_apply(r)
     end
 
     light.sun_strength(0.85 - 0.21 * r)
-    light.ambient(0.42 - 0.10 * r, 0.24, 0.12 - 0.04 * r)
+    light.ambient(0.75 - 0.05 * r, 0.12, 0.08 - 0.02 * r)
     light.palette(0, 0.52 - 0.18 * r, 0.72 - 0.27 * r, 0.95 - 0.35 * r)
     if r > 0.05 then
         if weather_eclipse_t <= 0 then
@@ -147,7 +147,7 @@ end
 
 function weather_update(dt)
     local tod = var.get("tod")
-    local want_skybox = (tod >= 5.5 and tod <= 18.5) and -2 or -1
+    local want_skybox = (tod >= 5.0 and tod <= 19.0) and -2 or -1
     if weather_skybox_mode ~= want_skybox then
         weather_skybox_mode = want_skybox
         sky.skybox(want_skybox)

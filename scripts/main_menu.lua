@@ -34,20 +34,73 @@ function menu_start()
  gui.button("world6","center",0,0,1,1,"6  Create World","world6") gui.color("world6",0.26,0.28,0.23,1)
  gui.panel("menu_back_b","center",0,0,1,1) gui.color("menu_back_b",0.55,0.49,0.38,1)
  gui.button("menu_back","center",0,0,1,1,"Back","menu_back") gui.color("menu_back",0.21,0.23,0.19,1)
+ gui.panel("wd_play_b","center",0,0,1,1) gui.color("wd_play_b",0.55,0.49,0.38,1)
+ gui.button("wd_play","center",0,0,1,1,"Play","world_play") gui.color("wd_play",0.26,0.34,0.24,1)
+ gui.panel("wd_del_b","center",0,0,1,1) gui.color("wd_del_b",0.55,0.49,0.38,1)
+ gui.button("wd_del","center",0,0,1,1,"Delete","world_delete") gui.color("wd_del",0.38,0.22,0.20,1)
+ gui.panel("wd_back_b","center",0,0,1,1) gui.color("wd_back_b",0.55,0.49,0.38,1)
+ gui.button("wd_back","center",0,0,1,1,"Back","world_action_back") gui.color("wd_back",0.21,0.23,0.19,1)
+ gui.text("wd_ask","center",0,0,1,"Are you sure you want to delete this World?")
+ gui.color("wd_ask",0.98,0.92,0.72,1)
+ gui.panel("wd_yes_b","center",0,0,1,1) gui.color("wd_yes_b",0.55,0.49,0.38,1)
+ gui.button("wd_yes","center",0,0,1,1,"Yes","world_del_yes") gui.color("wd_yes",0.38,0.22,0.20,1)
+ gui.panel("wd_no_b","center",0,0,1,1) gui.color("wd_no_b",0.55,0.49,0.38,1)
+ gui.button("wd_no","center",0,0,1,1,"No","world_del_no") gui.color("wd_no",0.21,0.23,0.19,1)
+ world_slots_mode(0)
  gui.close("world_slots")
  mp_build_menu()
  gui.hud()
  save.read(0,14)
  save.read(0,15)
 end
+function world_slots_mode(mode)
+ -- 0 = slot list, 1 = Play/Delete/Back, 2 = delete confirm
+ local list=0 local act=0 local conf=0
+ if mode==0 then list=1 elseif mode==1 then act=1 else conf=1 end
+ gui.show("world1_b",list) gui.show("world1",list)
+ gui.show("world2_b",list) gui.show("world2",list)
+ gui.show("world3_b",list) gui.show("world3",list)
+ gui.show("world4_b",list) gui.show("world4",list)
+ gui.show("world5_b",list) gui.show("world5",list)
+ gui.show("world6_b",list) gui.show("world6",list)
+ gui.show("menu_back_b",list) gui.show("menu_back",list)
+ gui.show("wd_play_b",act) gui.show("wd_play",act)
+ gui.show("wd_del_b",act) gui.show("wd_del",act)
+ gui.show("wd_back_b",act) gui.show("wd_back",act)
+ gui.show("wd_ask",conf)
+ gui.show("wd_yes_b",conf) gui.show("wd_yes",conf)
+ gui.show("wd_no_b",conf) gui.show("wd_no",conf)
+ if mode==0 then gui.say("slots_title","Worlds")
+ elseif mode==1 then gui.say("slots_title","World "..menu_ui.slot)
+ else gui.say("slots_title","Delete World") end
+end
+function refresh_world_labels()
+ if seed1>0 then gui.say("world1","World 1") else gui.say("world1","1  Create World") end
+ if seed2>0 then gui.say("world2","World 2") else gui.say("world2","2  Create World") end
+ if seed3>0 then gui.say("world3","World 3") else gui.say("world3","3  Create World") end
+ if seed4>0 then gui.say("world4","World 4") else gui.say("world4","4  Create World") end
+ if seed5>0 then gui.say("world5","World 5") else gui.say("world5","5  Create World") end
+ if seed6>0 then gui.say("world6","World 6") else gui.say("world6","6  Create World") end
+end
+function world_seed_get(n)
+ if n==1 then return seed1 end if n==2 then return seed2 end if n==3 then return seed3 end
+ if n==4 then return seed4 end if n==5 then return seed5 end if n==6 then return seed6 end
+ return 0
+end
+function world_seed_set(n,v)
+ if n==1 then seed1=v end if n==2 then seed2=v end if n==3 then seed3=v end
+ if n==4 then seed4=v end if n==5 then seed5=v end if n==6 then seed6=v end
+end
 function menu_tick()
  -- Advancing this RNG while the player uses the menu makes each creation fresh.
  if menu_ui.phase==3 then
   if save.ok()==0 then
+   world_slots_mode(0)
    gui.say("slots_title","Save failed")
    menu_ui.phase=2
    return
   end
+  world_slots_mode(0)
   gui.close("world_slots") gui.close("title")
   menu_ui.phase=4
   boot_world()
@@ -60,12 +113,7 @@ function menu_tick()
   menu_ui={phase=1,slot=0,seed=menu_ui.seed,w=0,h=0,focus=0,title_focus=1}
   mp={page=1,selected=0,remotes={},torches={}}
   gui.open("title")
-  if seed1>0 then gui.say("world1","World 1") end
-  if seed2>0 then gui.say("world2","World 2") end
-  if seed3>0 then gui.say("world3","World 3") end
-  if seed4>0 then gui.say("world4","World 4") end
-  if seed5>0 then gui.say("world5","World 5") end
-  if seed6>0 then gui.say("world6","World 6") end
+  refresh_world_labels()
  end
  if menu_ui.w~=screen.width() or menu_ui.h~=screen.height() then
   menu_ui.w=screen.width() menu_ui.h=screen.height()
@@ -101,6 +149,18 @@ function menu_tick()
   gui.place("world6","center",0,-114*k) gui.size("world6",300*k,38*k)
   gui.place("menu_back_b","center",0,-176*k) gui.size("menu_back_b",150*k,38*k)
   gui.place("menu_back","center",0,-176*k) gui.size("menu_back",144*k,32*k)
+  gui.place("wd_play_b","center",0,70*k) gui.size("wd_play_b",306*k,44*k)
+  gui.place("wd_play","center",0,70*k) gui.size("wd_play",300*k,38*k)
+  gui.place("wd_del_b","center",0,12*k) gui.size("wd_del_b",306*k,44*k)
+  gui.place("wd_del","center",0,12*k) gui.size("wd_del",300*k,38*k)
+  gui.place("wd_back_b","center",0,-46*k) gui.size("wd_back_b",150*k,38*k)
+  gui.place("wd_back","center",0,-46*k) gui.size("wd_back",144*k,32*k)
+  local ask_scale=1.8*k
+  gui.place("wd_ask","center",-232*k,48*k) gui.text_scale("wd_ask",ask_scale)
+  gui.place("wd_yes_b","center",-80*k,-40*k) gui.size("wd_yes_b",150*k,44*k)
+  gui.place("wd_yes","center",-80*k,-40*k) gui.size("wd_yes",144*k,38*k)
+  gui.place("wd_no_b","center",80*k,-40*k) gui.size("wd_no_b",150*k,44*k)
+  gui.place("wd_no","center",80*k,-40*k) gui.size("wd_no",144*k,38*k)
  end
  if menu_pan_w then
   local pan_w=menu_pan_w
@@ -143,8 +203,39 @@ function menu_tick()
    end
   end
  end
+ if menu_ui.phase==6 then
+  local direction=0
+  if key_pressed("down") or key_pressed("s") then direction=1 end
+  if key_pressed("up") or key_pressed("w") then direction=-1 end
+  if direction~=0 then
+   if menu_ui.focus==0 then menu_ui.focus=1 else menu_ui.focus=menu_ui.focus+direction end
+   if menu_ui.focus<1 then menu_ui.focus=3 end
+   if menu_ui.focus>3 then menu_ui.focus=1 end
+  end
+  world_action_highlight()
+  if key_pressed("ctrl") then on_world_action_back() return end
+  if key_pressed("space") then
+   if menu_ui.focus==2 then on_world_delete()
+   elseif menu_ui.focus==3 then on_world_action_back()
+   else on_world_play() end
+  end
+ end
+ if menu_ui.phase==7 then
+  local direction=0
+  if key_pressed("left") or key_pressed("a") or key_pressed("right") or key_pressed("d") then direction=1 end
+  if direction~=0 then
+   if menu_ui.focus==1 then menu_ui.focus=2 else menu_ui.focus=1 end
+  end
+  world_confirm_highlight()
+  if key_pressed("ctrl") then on_world_del_no() return end
+  if key_pressed("space") then
+   if menu_ui.focus==2 then on_world_del_no() else on_world_del_yes() end
+  end
+ end
 end
 function on_menu_back()
+ if menu_ui.phase~=2 then return end
+ world_slots_mode(0)
  gui.close("world_slots")
  menu_show_title(1)
  menu_ui.phase=1
@@ -171,29 +262,75 @@ end
 function on_worlds()
  if menu_ui.phase~=1 then return end
  menu_show_title(0)
+ world_slots_mode(0)
  gui.open("world_slots") menu_ui.phase=2 menu_ui.focus=0
  menu_highlight()
 end
-function choose_world(n)
- if menu_ui.phase~=2 then return end
- menu_ui.slot=n
+function start_world_slot(n)
  local s=menu_ui.seed
  -- Consecutive slots cannot accidentally share a seed.
  while s==seed1 or s==seed2 or s==seed3 or s==seed4 or s==seed5 or s==seed6 do
   s=(s%999999)+1
  end
- if n==1 then if seed1==0 then seed1=s end menu_ui.seed=seed1 end
- if n==2 then if seed2==0 then seed2=s end menu_ui.seed=seed2 end
- if n==3 then if seed3==0 then seed3=s end menu_ui.seed=seed3 end
- if n==4 then if seed4==0 then seed4=s end menu_ui.seed=seed4 end
- if n==5 then if seed5==0 then seed5=s end menu_ui.seed=seed5 end
- if n==6 then if seed6==0 then seed6=s end menu_ui.seed=seed6 end
- if menu_ui.generated_seed~=nil and menu_ui.seed~=menu_ui.generated_seed then
-  gui.say("slots_title","Restart to switch worlds")
+ local need_seed_save=false
+ if world_seed_get(n)==0 then
+  world_seed_set(n,s)
+  need_seed_save=true
+ end
+ menu_ui.seed=world_seed_get(n)
+ if need_seed_save then save.write(0,15) end
+ menu_ui.phase=3
+end
+function choose_world(n)
+ if menu_ui.phase~=2 then return end
+ menu_ui.slot=n
+ if world_seed_get(n)==0 then
+  start_world_slot(n)
   return
  end
+ menu_ui.focus=1
+ world_slots_mode(1)
+ menu_ui.phase=6
+ world_action_highlight()
+end
+function on_world_play()
+ if menu_ui.phase~=6 then return end
+ start_world_slot(menu_ui.slot)
+end
+function on_world_delete()
+ if menu_ui.phase~=6 then return end
+ menu_ui.focus=2
+ world_slots_mode(2)
+ menu_ui.phase=7
+ world_confirm_highlight()
+end
+function on_world_action_back()
+ if menu_ui.phase~=6 then return end
+ menu_ui.focus=menu_ui.slot
+ world_slots_mode(0)
+ menu_ui.phase=2
+ menu_highlight()
+end
+function on_world_del_yes()
+ if menu_ui.phase~=7 then return end
+ local n=menu_ui.slot
+ save.delete(0,n)
+ save.delete(1,n)
+ if n >= 1 and n <= 6 then save.delete(0,6+n) end
+ world_seed_set(n,0)
  save.write(0,15)
- menu_ui.phase=3
+ refresh_world_labels()
+ menu_ui.focus=n
+ world_slots_mode(0)
+ menu_ui.phase=2
+ menu_highlight()
+end
+function on_world_del_no()
+ if menu_ui.phase~=7 then return end
+ menu_ui.focus=2
+ world_slots_mode(1)
+ menu_ui.phase=6
+ world_action_highlight()
 end
 function on_world1() choose_world(1) end
 function on_world2() choose_world(2) end
@@ -210,6 +347,17 @@ function menu_highlight()
  if h=="world5" or (h=="" and menu_ui.focus==5) then gui.color("world5",0.46,0.50,0.36,1) gui.color("world5_b",0.96,0.88,0.52,1) else gui.color("world5",0.26,0.28,0.23,1) gui.color("world5_b",0.55,0.49,0.38,1) end
  if h=="world6" or (h=="" and menu_ui.focus==6) then gui.color("world6",0.46,0.50,0.36,1) gui.color("world6_b",0.96,0.88,0.52,1) else gui.color("world6",0.26,0.28,0.23,1) gui.color("world6_b",0.55,0.49,0.38,1) end
  if h=="menu_back" or (h=="" and menu_ui.focus==7) then gui.color("menu_back",0.46,0.50,0.36,1) gui.color("menu_back_b",0.96,0.88,0.52,1) else gui.color("menu_back",0.21,0.23,0.18,1) gui.color("menu_back_b",0.55,0.49,0.38,1) end
+end
+function world_action_highlight()
+ local h=gui.hover()
+ if h=="wd_play" or (h=="" and menu_ui.focus==1) then gui.color("wd_play",0.46,0.50,0.36,1) gui.color("wd_play_b",0.96,0.88,0.52,1) else gui.color("wd_play",0.26,0.34,0.24,1) gui.color("wd_play_b",0.55,0.49,0.38,1) end
+ if h=="wd_del" or (h=="" and menu_ui.focus==2) then gui.color("wd_del",0.56,0.32,0.28,1) gui.color("wd_del_b",0.96,0.88,0.52,1) else gui.color("wd_del",0.38,0.22,0.20,1) gui.color("wd_del_b",0.55,0.49,0.38,1) end
+ if h=="wd_back" or (h=="" and menu_ui.focus==3) then gui.color("wd_back",0.46,0.50,0.36,1) gui.color("wd_back_b",0.96,0.88,0.52,1) else gui.color("wd_back",0.21,0.23,0.18,1) gui.color("wd_back_b",0.55,0.49,0.38,1) end
+end
+function world_confirm_highlight()
+ local h=gui.hover()
+ if h=="wd_yes" or (h=="" and menu_ui.focus==1) then gui.color("wd_yes",0.56,0.32,0.28,1) gui.color("wd_yes_b",0.96,0.88,0.52,1) else gui.color("wd_yes",0.38,0.22,0.20,1) gui.color("wd_yes_b",0.55,0.49,0.38,1) end
+ if h=="wd_no" or (h=="" and menu_ui.focus==2) then gui.color("wd_no",0.46,0.50,0.36,1) gui.color("wd_no_b",0.96,0.88,0.52,1) else gui.color("wd_no",0.21,0.23,0.18,1) gui.color("wd_no_b",0.55,0.49,0.38,1) end
 end
 function furnace_pack_globals()
  fp_saved=1
@@ -239,18 +387,87 @@ function show_world_hud(on)
   gui.show("death_black",0) gui.show("death_title",0)
  end
 end
+function show_pause_menu(on)
+ pause_open=(on==1)
+ gui.show("pause_dim",on) gui.show("pause_box",on)
+ gui.show("pause_title",on) gui.show("pause_status",on)
+ gui.show("pause_resume",on) gui.show("pause_save",on)
+ gui.show("pause_menu_btn",on) gui.show("pause_exit_btn",on)
+end
+function open_pause_menu()
+ if menu_ui==nil or menu_ui.phase~=4 then return end
+ if held_item>0 then cancel_drag() end
+ drag_release_pending=0
+ gui.close("inv")
+ close_hotbar_picker()
+ gui.say("pause_status","")
+ show_pause_menu(1)
+ gui.navigate(1)
+ player.freeze(1)
+ free_mouse()
+end
+function on_pause_resume()
+ show_pause_menu(0)
+ gui.navigate(0)
+ if not (mp and mp.disconnected) then player.freeze(0) lock_mouse() end
+end
+function on_pause_save()
+ if menu_ui==nil or menu_ui.phase~=4 then return end
+ if mp and mp.in_game then
+  if mp.address then
+   save.write(0,mp_server_slot(mp.address))
+   pause_save_pending=1
+   gui.say("pause_status","Saving...")
+  else
+   gui.say("pause_status","Nothing to save")
+  end
+  return
+ end
+ if menu_ui.slot>=1 and menu_ui.slot<=6 then
+  furnace_pack_globals()
+  save.write(0,menu_ui.slot)
+  save.write(1,menu_ui.slot)
+  pause_save_pending=1
+  gui.say("pause_status","Saving...")
+ else
+  gui.say("pause_status","Nothing to save")
+ end
+end
+function on_pause_quit_menu()
+ show_pause_menu(0)
+ gui.navigate(0)
+ menu_ui.quit_after_save=false
+ on_leave_save()
+end
+function on_pause_quit_app()
+ show_pause_menu(0)
+ gui.navigate(0)
+ menu_ui.quit_after_save=true
+ on_leave_save()
+end
 function return_to_menu()
  weather_stop()
- for s=0,21 do entity.remove(s) end
+ water_audio_stop()
+ ambient_stop()
+ for s=0,31 do entity.remove(s) end
  if mp and mp.remotes then
   for seat in pairs(mp.remotes) do entity.remove(64+seat) end
   mp.remotes={}
  end
  gui.show("mp_world_status",0)
+ show_pause_menu(0)
  gui.close("inv")
  close_hotbar_picker()
  show_world_hud(0)
  player.freeze(1)
+ -- Unload world-specific Lua state from memory so another world can be loaded cleanly.
+ chests={}
+ cactus_list={}
+ desert_chunks={}
+ furnace_positions=nil
+ cave_made=0
+ menu_ui.generated_seed=nil
+ menu_ui.loaded_world=false
  menu_ui.phase=1
  menu_ui.slot=0
  menu_ui.focus=0
@@ -258,14 +475,11 @@ function return_to_menu()
  menu_ui.w=0
  menu_ui.h=0
  menu_ui.leaving_save=nil
+ menu_ui.quit_after_save=nil
  menu_ui.sync_after_load=false
  if mp then mp.disconnected=false end
- if seed1>0 then gui.say("world1","World 1") end
- if seed2>0 then gui.say("world2","World 2") end
- if seed3>0 then gui.say("world3","World 3") end
- if seed4>0 then gui.say("world4","World 4") end
- if seed5>0 then gui.say("world5","World 5") end
- if seed6>0 then gui.say("world6","World 6") end
+ refresh_world_labels()
+ world_slots_mode(0)
  gui.open("title")
  menu_show_title(1)
  menu_title_highlight()
@@ -286,6 +500,8 @@ function on_leave_save()
   if mp.address then
    save.write(0,mp_server_slot(mp.address))
    menu_ui.leaving_save=1
+   menu_show_title(0)
+   gui.open("title")
   else
    net.leave()
    mp.in_game=false
@@ -301,7 +517,9 @@ function on_leave_save()
   save.write(0,menu_ui.slot)
   save.write(1,menu_ui.slot)
   menu_ui.leaving_save=1
+  menu_show_title(0)
+  gui.open("title")
  else
-  return_to_menu()
+  if menu_ui.quit_after_save then app.quit() else return_to_menu() end
  end
 end

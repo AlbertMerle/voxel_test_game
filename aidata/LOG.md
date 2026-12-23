@@ -210,3 +210,39 @@ Append-only conversation and update history.
 - Blocks covered: 0 air, 1 stone, 2 grass block, 3 dirt, 4 sand, 5 gravel, 6 water, 10 oak log, 11 oak leaves, 12 oak planks, 13 crafting table, 14 furnace, 20 iron ore, 21 coal ore, 22 torch, 40/41 oak door, 42/43 fence gate, 44..47 oak fence. Items 1..31: block items, stick (8), coal (11), iron ingot (21), raw/cooked meat (27/28), wooden/stone/iron tools (10/14/15/16, 17..20, 23..26), door (29), fence (30), gate (31).
 - `scripts/inventory_ui.lua` `draw()` now draws the hovered slot's name at the cursor (shadow + white text) and the carried stack's name while dragging. Inventory stays empty at spawn, so names show once something is picked up or crafted.
 - Verified: `pinecone_check` ok (37,221 instructions), `pinecone_lint` on `names.lua` no findings, `pinecone_debug_game` ok, `pinecone_test_game` played into world 1 (349 updates, 102 draw calls, 0 draw errors) with a temporary item grant that exercised `ui.text(..., item_name(5))`; the grant was removed again. `voxel_world.lua` is 65,068 bytes, still under the editor's 64 KiB (65,536-byte) per-file limit.
+
+## 2026-11-30 — Fix Play unsupported-callbacks (wrong script)
+- User: fix line 2 unsupported callbacks and make the game launch.
+- Done: diagnosed Play defaulting to newest .lua (`inventory_ui.lua` line 2 = `function inventory_ui_start()`). Touched `scripts/voxel_world.lua` so it is newest; started/saved Play on that file. Title menu Worlds/Multiplayer runs (~53k instructions).
+- Decisions: only `voxel_world.lua` is a playable entry; helpers stay import-only. Editor does not restore `last_game` into Play on open.
+- Next: if the error returns after editing a helper, Play/touch `voxel_world.lua` again.
+
+## 2026-11-30 — Disable directional shadows
+- User: remove shadows; use block light only.
+- Done: `shadow.enable(0)` in `scripts/voxel_world.lua`; removed shadow.* setup, `block`/`entity` cast_shadow calls, `shd` var and Settings “Shadow darkness” slider (`inventory_ui.lua`). Kept `block.light`, `light.range`, palette/ambient/sun.
+- Decisions: no directional shadow mapping; voxel brightness from sky + block light only.
+- Next: none for this ask.
+
+## 2026-11-30 — World delete UI
+- User: Selecting a world should show Play / Delete / Back; Delete needs confirmation.
+- Done: scripts/main_menu.lua adds action + confirm views inside world_slots; save.delete(0/1,slot) and seed clear on Yes.
+- Decisions: Reuse world_slots widgets (already at 7-menu cap); No is default focus on confirm.
+- Next: optional play-test on a real packaged save.
+
+## 2026-11-30 — Voice chat + speaking icons (blocked)
+- User: make voicechat work for Voxel multiplayer and show a speaking icon above others gamertags when talking.
+- Done: Confirmed already wired: `use_voice_chat()` in `voxel_world.lua`, `net.own(0,-1)` on MP connect in `multiplayer_menu.lua`; `pinecone_check` OK (53957 instructions). Engine draws local mic bottom-right while sending.
+- Decisions / blocker: No Lua API to query remote talking. Rust has `VoiceChat::talking(seat)` in pinecone-audio but it is not exposed; cannot implement nametag speaking icons in-script alone. Waiting on Albert: add engine API vs accept limitation.
+- Next: if Albert wants engine work, expose `voice.talking(seat)` then add GUI icons above `mp_tag_*`.
+
+## 2026-11-30 — Antigravity Pinecone MCP port sync
+- User: make sure Pinecone MCP is connected to Antigravity.
+- Done: Antigravity `~/.gemini/config/mcp_config.json` was pointing at dead port 22744; updated to live `http://127.0.0.1:35127/mcp`. Verified initialize + tools/list (52 tools, `pinecone_session` ok). Extended `.cursor/sync-pinecone-mcp.sh` to also write Antigravity config (and tolerate missing token file).
+- Decisions: keep one sync script for Cursor + Antigravity; Antigravity uses `url` (not `serverUrl`).
+- Next: reload Antigravity MCP Servers UI if an open session still shows the old endpoint.
+
+## 2026-11-30 — Durable Antigravity Pinecone MCP bridge
+- User: make sure Antigravity can always pick up the Pinecone MCP.
+- Done: Installed `~/.local/bin/pinecone-mcp-bridge` (stdio→HTTP; rediscovers live `server.json` / stable project port). Reconfigured Antigravity MCP to stdio via that bridge for `test_game_1`. Smoke: 52 tools + `pinecone_session`. Sync script now keeps Antigravity on the bridge instead of a hard-coded URL. Note: old Antigravity URL was Drive's port 22744, not test_game_1's 35127.
+- Decisions: Antigravity = stdio bridge (always rediscover); Cursor stays HTTP. Do not overwrite Antigravity with a static URL.
+- Next: reload Antigravity MCP Servers UI / start a new agent turn so it spawns the bridge.

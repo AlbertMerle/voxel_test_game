@@ -13,6 +13,8 @@ if i==22 then return 14 end
 if i==29 then return 40 end
 if i==30 then return 44 end
 if i==31 then return 42 end
+if i==32 then return 15 end
+if i==33 then return 16 end
 return 0 
 end
 function itx(i)
@@ -35,6 +37,8 @@ if i==21 then return 14 end
 if i==22 then return 0 end
 if i==27 or i==28 then return 14 end
 if i>=29 and i<=31 then return 7 end
+if i==32 then return 4 end
+if i==33 then return 7 end
 return 10
 end
 function tint(c,i)
@@ -47,6 +51,7 @@ if (i >= 10 and i <= 26 and i ~= 11 and i ~= 12 and i ~= 13 and i ~= 21 and i ~=
 return 1
 end
 function block_item(id)
+if id == 48 or id == 49 then return 34 end
 if id == 1 then return 1 end
 if id == 3 then return 2 end
 if id == 4 then return 3 end
@@ -56,6 +61,8 @@ if id == 11 then return 6 end
 if id == 12 then return 7 end
 if id == 13 then return 9 end
 if id == 14 then return 22 end
+if id == 15 then return 32 end
+if id == 16 then return 33 end
 if id == 20 then return 13 end
 if id == 22 then return 12 end
 if id == 40 or id == 41 then return 29 end
@@ -110,6 +117,11 @@ if voxel.get(x,y - 1,z) == id then y = y - 1 end
 local st = 1 - voxel.state(x,y,z)
 voxel.put(x,y,z,id,st)
 block.anim(x,y,z,st,0)
+if st == 1 then
+play_at(12,x+0.5,y+0.6,z+0.5,0.65,24,0.98)
+else
+play_at(13,x+0.5,y+0.6,z+0.5,0.65,24,0.98)
+end
 if mp.in_game then net.send(3,x,y,z) end
 end
 function nearest_door()
@@ -159,6 +171,11 @@ if id ~= 42 and id ~= 43 then return end
 local st = 1 - voxel.state(x,y,z)
 voxel.put(x,y,z,id,st)
 block.anim(x,y,z,st,0)
+if st == 1 then
+play_at(12,x+0.5,y+0.6,z+0.5,0.58,24,1.12)
+else
+play_at(13,x+0.5,y+0.6,z+0.5,0.58,24,0.90)
+end
 if mp.in_game then net.send(3,x,y,z) end
 end
 function on_swap_offhand()
@@ -205,4 +222,68 @@ block.model(46,15,-1)
 block.define(47,158,112,60,1)
 block.mining(47,1.2,2,0,1)
 block.model(47,16,-1)
+block.on(10,"broken","log_broken")
+block.on(11,"neighbor","leaf_neighbor")
+block.on(11,"tick","leaf_tick")
+end
+function leaf_has_log(sx,sy,sz)
+local qx = {sx} local qy = {sy} local qz = {sz}
+local vis = {}
+vis[6 + 6*16 + 6*256] = 1
+local head = 1
+local dx = {1,-1,0,0,0,0}
+local dy = {0,0,1,-1,0,0}
+local dz = {0,0,0,0,1,-1}
+while head <= #qx and head <= 200 do
+local cx = qx[head] local cy = qy[head] local cz = qz[head]
+head = head + 1
+for d = 1,6 do
+local nx = cx + dx[d] local ny = cy + dy[d] local nz = cz + dz[d]
+if ny >= 0 and ny <= 119 and math.abs(nx - sx) <= 5 and math.abs(ny - sy) <= 5 and math.abs(nz - sz) <= 5 then
+local b = voxel.get(nx,ny,nz)
+if b == 10 then return true end
+if b == 11 then
+local k = (nx - sx + 6) + (ny - sy + 6)*16 + (nz - sz + 6)*256
+if vis[k] == nil then
+vis[k] = 1
+qx[#qx + 1] = nx qy[#qy + 1] = ny qz[#qz + 1] = nz
+end
+end
+end
+end
+end
+return false
+end
+function leaf_schedule_around(cx,cy,cz)
+if not mp_world_host() then return end
+for ox = -1,1 do
+for oy = -1,1 do
+for oz = -1,1 do
+if ox ~= 0 or oy ~= 0 or oz ~= 0 then
+local nx = cx + ox local ny = cy + oy local nz = cz + oz
+if ny >= 0 and ny <= 119 and voxel.get(nx,ny,nz) == 11 and not leaf_has_log(nx,ny,nz) then
+block.schedule(nx,ny,nz,random.range(3.0,5.0))
+end
+end
+end
+end
+end
+end
+function on_log_broken()
+leaf_schedule_around(event.x(),event.y(),event.z())
+end
+function on_leaf_neighbor()
+if not mp_world_host() then return end
+local x = event.x() local y = event.y() local z = event.z()
+if voxel.get(x,y,z) == 11 and not leaf_has_log(x,y,z) then
+block.schedule(x,y,z,random.range(3.0,5.0))
+end
+end
+function on_leaf_tick()
+if not mp_world_host() then return end
+local x = event.x() local y = event.y() local z = event.z()
+if voxel.get(x,y,z) == 11 and not leaf_has_log(x,y,z) then
+voxel.put(x,y,z,0,0)
+leaf_schedule_around(x,y,z)
+end
 end
