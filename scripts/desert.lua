@@ -24,6 +24,7 @@ function desert_reset()
 end
 
 function desert_mark_loaded_area(px, pz, radius)
+    if desert_chunks == nil then desert_chunks = {} end
     local r = radius or 4
     local pcx = math.floor(px / 16)
     local pcz = math.floor(pz / 16)
@@ -39,6 +40,7 @@ function desert_mark_loaded_area(px, pz, radius)
 end
 
 function cactus_register(x, y, z)
+    if cactus_list == nil then cactus_list = {} end
     for i = 1, #cactus_list do
         local c = cactus_list[i]
         if c.x == x and c.y == y and c.z == z then
@@ -75,16 +77,16 @@ function cactus_break_above(bx, by, bz)
 end
 
 function desert_try_cactus(tx, tz, seed)
-    local top = voxel.top(tx, tz)
-    if top < 68 or top > 112 then return end
+    local top = world_top_at(tx, tz)
+    if top < tt_sea + 2 or top > world_max_y - 8 then return end
     if voxel.get(tx, top, tz) ~= 4 then return end
     if voxel.get(tx, top + 1, tz) ~= 0 then return end
 
     -- Ensure surrounding area is sand (desert biome, not a narrow beach)
-    if voxel.get(tx - 2, voxel.top(tx - 2, tz), tz) ~= 4 then return end
-    if voxel.get(tx + 2, voxel.top(tx + 2, tz), tz) ~= 4 then return end
-    if voxel.get(tx, voxel.top(tx, tz - 2), tz - 2) ~= 4 then return end
-    if voxel.get(tx, voxel.top(tx, tz + 2), tz + 2) ~= 4 then return end
+    if voxel.get(tx - 2, world_top_at(tx - 2, tz), tz) ~= 4 then return end
+    if voxel.get(tx + 2, world_top_at(tx + 2, tz), tz) ~= 4 then return end
+    if voxel.get(tx, world_top_at(tx, tz - 2), tz - 2) ~= 4 then return end
+    if voxel.get(tx, world_top_at(tx, tz + 2), tz + 2) ~= 4 then return end
 
     -- Keep 1-block clearance around the cactus
     if voxel.get(tx - 1, top + 1, tz) ~= 0 then return end
@@ -124,6 +126,8 @@ function desert_populate_chunk(cx, cz)
 end
 
 function desert_tick(px, pz)
+    if desert_chunks == nil then desert_chunks = {} end
+    if cactus_list == nil then cactus_list = {} end
     if mp and mp.in_game and not mp_world_host() then return end
 
     -- Populate up to 1 unvisited chunk within near render distance (4 chunks, not far LOD)

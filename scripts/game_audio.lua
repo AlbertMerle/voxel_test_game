@@ -9,6 +9,11 @@
 -- 22/23 water splash/swim, 24 player hurt, 25 water flow (ambience)
 -- 26 rain loop, 27/28/29 wind breeze/gust/howl, 30 night crickets, 31 day birds
 step_t = 0
+step_idle_t = 0
+step_air_t = 0
+step_was_grounded = 1
+step_sound_count = 0
+land_sound_count = 0
 swim_t = 0
 was_in_water = 0
 prev_player_y = nil
@@ -105,23 +110,77 @@ elseif water_flow_on then
  water_flow_on = false
 end
 end
-function step_tick(dt,x,y,z,speed,grounded,menu_open)
-if menu_open ~= 0 or was_in_water == 1 or grounded < 0.5 or speed < 0.5 then step_t = 0 return end
-step_t = step_t + dt
-local gap = 0.46
-if speed > 4.5 then gap = 0.34 end
-if step_t < gap then return end
-step_t = 0
-local under = voxel.get(x - x % 1,y - y % 1 - 1,z - z % 1)
-local slot = 0
-if under == 1 or under == 20 or under == 21 or under == 14 then
-slot = 1
-elseif under == 10 or under == 12 or under == 13 or under >= 40 then
-slot = 2
-elseif under == 4 or under == 5 then
-slot = 3
+-- Pick the footstep sound slot for the block under (x, y, z). Feet y is the
+-- top surface, so sample slightly below it; this avoids float-edge misses when
+-- y is 75.999 instead of 76.0 (the old y - y%1 - 1 sampled one block too low).
+function ground_step_slot(x, y, z)
+local bx = math.floor(x)
+local bz = math.floor(z)
+local by = math.floor(y - 0.06)
+local under = voxel.get(bx,by,bz)
+if under == 0 or under == 6 then
+by = math.floor(y - 0.25)
+under = voxel.get(bx,by,bz)
 end
-play_sfx(slot,0.44,0,random.range(0.94,1.06))
+if under == 1 or under == 20 or under == 21 or under == 14 then
+return 1
+elseif under == 10 or under == 12 or under == 13 or under >= 40 then
+return 2
+elseif under == 4 or under == 5 then
+return 3
+end
+return 0
+end
+function play_step_block(x,y,z,vol,pitch)
+local slot = ground_step_slot(x,y,z)
+play_sfx(slot,vol,0,pitch)
+end
+function step_tick(dt,x,y,z,speed,grounded,menu_open)
+if menu_open ~= 0 or was_in_water == 1 then
+step_t = 0
+step_idle_t = 0
+step_air_t = 0
+step_was_grounded = 0
+return
+end
+-- Airborne: remember air time so landing can play a sound; keep step_t frozen
+-- (not reset) so ordinary walking steps are not skipped after small hops.
+if grounded < 0.5 then
+step_air_t = step_air_t + dt
+if step_t > 0.55 then step_t = 0.55 end
+step_idle_t = 0
+step_was_grounded = 0
+return
+end
+-- Just landed after being airborne (threshold ignores 1-frame grounded flicker).
+if step_air_t >= 0.06 then
+step_air_t = 0
+step_was_grounded = 1
+step_t = 0
+step_idle_t = 0
+land_sound_count = land_sound_count + 1
+play_step_block(x,y,z,0.58,random.range(0.90,1.02))
+return
+end
+step_air_t = 0
+step_was_grounded = 1
+-- Walking / sprinting / crouching: distance-timed step cadence, with overflow
+-- kept so every step plays even across uneven frame times.
+if speed < 0.35 then
+step_idle_t = step_idle_t + dt
+if step_idle_t > 0.14 then step_t = 0 end
+return
+end
+step_idle_t = 0
+local gap = 1.85 / math.max(speed,0.5)
+if gap > 0.55 then gap = 0.55 end
+if gap < 0.30 then gap = 0.30 end
+step_t = step_t + dt
+if step_t < gap then return end
+step_t = step_t - gap
+if step_t > gap then step_t = 0 end
+step_sound_count = step_sound_count + 1
+play_step_block(x,y,z,0.50,random.range(0.94,1.06))
 end
 function mine_tick(dt)
 if mine_t > 0 then mine_t = mine_t - dt end
@@ -201,6 +260,10 @@ end
 function chicken_peck_sound(s)
 if entity.alive(s) ~= 1 then return end
 play_at(15,entity.get(s,0),entity.get(s,1) + 0.25,entity.get(s,2),0.35,16,1.55)
+end
+-- Grass walking/rustle sound used when any animal bends down and eats a plant.
+function animal_eat_sound(x,y,z)
+play_at(0,x,y + 0.1,z,random.range(0.38,0.52),16,random.range(0.82,1.14))
 end
 function chicken_flap_sound(s)
 if entity.alive(s) ~= 1 then return end

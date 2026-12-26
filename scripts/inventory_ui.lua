@@ -1,10 +1,22 @@
 -- Inventory presentation. World texture imports and block bindings stay independent.
-function inventory_ui_start()
+-- Recipe/icon tables are rebuilt by the running code, never trusted from an old save.
+function inventory_ui_reset_tables()
 inventory_icon_data()
 craft_cells = {[1]={0,0,0},[3]={1,0,0},[4]={2,0,0},[2]={0,1,0},[9]={1,1,0},[13]={2,1,0},[10]={0,0,1},[11]={1,0,1},[12]={2,0,1},[5]={0,0,2},[6]={1,0,2},[7]={2,0,2},[8]={0,1,2}}
 craft_needs = {[1]={5,1,0,0,8},[2]={5,2,0,0,1},[3]={7,1,0,0,4},[4]={11,1,8,1,4},[9]={1,8,0,0,1},[13]={7,8,0,0,1},[10]={7,6,0,0,3},[11]={7,4,8,2,3},[12]={7,2,8,4,1}}
 inv_recipe={0,0,0,0,0,0,0,0,0,0,0,0,0}
 inv_out={0,0,0,0,0,0,0,0,0,0,0,0,0}
+inv_ui_ver=2
+end
+function inventory_ui_ensure()
+if inv_ui_ver ~= 2 or inv_pixels == nil or inv_colors == nil or inv_colors[107] == nil or inv_pixels[34] == nil or inv_recipe == nil or inv_out == nil or inv_out[13] ~= 33 or craft_cells == nil or craft_cells[1] == nil or craft_needs == nil or craft_needs[12] == nil then
+inventory_ui_reset_tables()
+return 1
+end
+return 0
+end
+function inventory_ui_start()
+inventory_ui_reset_tables()
 -- These frames are drawn together below the GUI, allowing the baked icon pixels
 -- to share a batch. The existing GUI widgets still handle all input and labels.
 gui.color("inv_bg",0,0,0,0)
@@ -12,13 +24,8 @@ gui.color("inv_sidebar",0,0,0,0)
 gui.color("offhand",0,0,0,0)
 gui.color("inv_title",0.89,0.93,0.96,1)
 gui.color("inv_crafting",0.89,0.93,0.96,1)
-gui.show("tab_settings",0)
 gui.show("inv_cursor_h",0)
 gui.show("inv_cursor_v",0)
-gui.button("settings_tab","center",-222*iu,-18*iu,100*iu,34*iu,"","settings_tab")
-gui.color("settings_tab",0.14,0.19,0.23,1)
-gui.text("settings_label","center",ctx(-222,8),-18*iu-5*tu,tu,"Settings")
-gui.layer("settings_label",2)
 gui.layer("inv_title",2)
 gui.layer("inv_crafting",2)
 gui.layer("craft_title",2)
@@ -81,18 +88,27 @@ active_setting_drag = nil
 function drag_setting_slider(slider_name, lo, hi, step, get_fn, set_fn)
 if mouse.left_pressed() and gui.hover() == slider_name then active_setting_drag = slider_name end
 if active_setting_drag ~= slider_name or not mouse.left_down() then return end
-local t = (mouse.x() - screen.width() / 2 + 62*iu) / (240*iu)
+local k = pu or 1
+local t = (mouse.x() - (screen.width() / 2 - 120 * k)) / (240 * k)
 if t < 0 then t = 0 elseif t > 1 then t = 1 end
 local v = lo + math.floor((hi - lo) * t / step + 0.5) * step
 if v < lo then v = lo elseif v > hi then v = hi end
 if math.abs(v - get_fn()) > step * 0.25 then
 set_fn(v)
+refresh_pause_settings_labels()
 end
 end
 
-function update_fov_slider()
-if not gui.is_open("inv") or inv_tab ~= 2 then active_setting_drag = nil return end
+function update_pause_settings_sliders()
+if not pause_open or not pause_settings_open then active_setting_drag = nil return end
 if mouse.left_released() or not mouse.left_down() then active_setting_drag = nil end
+drag_setting_slider("gscale_slider", 0.50, 1.50, 0.05,
+function() return var.get("gscale") end,
+function(v)
+var.set("gscale", v)
+u = fit_ui(screen.width(), screen.height())
+relayout()
+end)
 drag_setting_slider("fov_slider", 50, 105, 1,
 function() return var.get("fov") end,
 function(v) var.set("fov", v) player.fov(v) end)
@@ -102,10 +118,6 @@ function(v) var.set("lmin", v) light.range(v, var.get("lmax")) end)
 drag_setting_slider("lmax_slider", 0.50, 1.50, 0.05,
 function() return var.get("lmax") end,
 function(v) var.set("lmax", v) light.range(var.get("lmin"), v) end)
-end
-function on_settings_tab()
-inv_tab = 2
-ra()
 end
 -- Crafting menu: fixed cell per recipe (column, row) and what each one needs.
 -- Rows: 0 basics, 1 building, 2 tools (tools only at a crafting table).
@@ -221,6 +233,7 @@ ui.text(x+s/2,y-s/2,s,0,0,0,0.8,label)
 ui.text(x,y,s,1,1,1,1,label)
 end
 function inventory_has_icon(item)
+if inv_pixels == nil then return 0 end
 if inv_pixels[item] ~= nil then return 1 end
 return 0
 end
@@ -238,13 +251,14 @@ ui.rect(x+w-2*u,y,2*u,h,0.56,0.79,0.66,1)
 end
 end
 function inventory_draw_icon(item,x,y,size)
+if inv_pixels == nil or inv_colors == nil then return end
 local pixels = inv_pixels[item]
 if pixels == nil then return end
 local k = size / 20
 x = x - size/2 y = y - size/2
 for i = 1,#pixels,5 do
 local color = inv_colors[pixels[i+4]]
-ui.rect(x+pixels[i]*k,y+pixels[i+1]*k,pixels[i+2]*k,pixels[i+3]*k,color[1],color[2],color[3],1)
+if color ~= nil then ui.rect(x+pixels[i]*k,y+pixels[i+1]*k,pixels[i+2]*k,pixels[i+3]*k,color[1],color[2],color[3],1) end
 end
 end
 function draw()
@@ -284,11 +298,6 @@ inventory_draw_icon(sg(0,s),x,y,50*iu)
 end
 elseif inv_tab == 1 then
 craft_panel(cx,cy)
-elseif inv_tab == 2 then
-ui.text(cx+ctx(58,8),cy+132*iu,tu,0.90,0.94,0.96,1,"Settings")
-ui.text(cx+ctx(58,13),cy+98*iu,tu,0.65,0.74,0.79,1,"Field of view")
-ui.text(cx+ctx(58,9),cy+46*iu,tu,0.65,0.74,0.79,1,"Min light")
-ui.text(cx+ctx(58,9),cy-6*iu,tu,0.65,0.74,0.79,1,"Max light")
 elseif inv_tab == 3 then
 inventory_bevel(cx-60*iu,cy+14*iu,60*iu,60*iu,false,hover=="fb_ore")
 inventory_bevel(cx+116*iu,cy+14*iu,60*iu,60*iu,false,hover=="fb_out")

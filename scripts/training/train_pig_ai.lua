@@ -1,15 +1,19 @@
 api_version(2)
 set_mode("2d")
 
--- Pig RL training meadow (2D). Uses the SAME 59-value observation layout and
+-- Pig training meadow (2D). Uses the SAME 59-value observation layout and
 -- 8 continuous action channels as scripts/pigs.lua so the trained .pcnn
 -- transfers straight into the voxel world.
 --
+-- HUNGER: obs[1] = hunger/satiety 0..1 where 1 = FULL (100), 0 = starving.
+-- Eating wild carrots raises it +0.65, grazing grass tops up to 0.65.
+-- Low hunger drives food seeking (plants, or heading east +X if none visible).
+-- High hunger (full) has no food drive: hang out with the herd and wander.
+--
 -- Observations:
 --  0 const 1
---  1 hunger 0..1
---  2 sleepiness 0..1
---  3 night flag
+--  1 hunger (satiety 0..1, 1 = full)
+--  2 sleepiness 0..1   3 night flag
 --  4 sin(tod)   5 cos(tod)
 --  6 on grass   7 in water   8 shallow water here   9 grounded
 -- 10 horizontal speed / 4   11 deep water here
@@ -21,7 +25,7 @@ set_mode("2d")
 -- 34 neighbours within 10 / 3
 -- 35..39 player vector dx/24, dz/24, dist/24, speed/8, threat flag
 -- 40 rolling flag  41 sleeping flag  42 night+close flag  43 carrot in reach
--- 44..45 fast (roll) phase sin/cos   46..47 slow wander phase sin/cos
+-- 44..45 fast (roll) phase sin/cos   46..47 slow wander phase sin/cos (0.35 rad/s)
 -- 48 water_time / 8 (continuous seconds in water, capped 1)
 -- 49 water_overstay 0..1 (after 1.2 s in water, saturates around 4.2 s)
 -- 50 panic level 0..1 (panic timer / 5 s)
@@ -40,6 +44,7 @@ PIG_SLOTS = {22, 23, 24, 25}
 CARROT_COUNT = 10
 SHALLOW_POOLS = {{x=50, z=54, r=14}, {x=84, z=76, r=10}}
 DEEP_LAKES = {{x=30, z=88, r=9}, {x=90, z=34, r=9}}
+EAT_TICKS = 11
 
 function clamp(v, lo, hi)
   if v < lo then return lo end
@@ -92,7 +97,6 @@ function calc_shallow_dir(x, z)
   ns_d = d / 24
 end
 
--- Writes nearest dry-shore relative vector (blocks) into sh_x, sh_z, sh_d.
 function calc_shore_dir(x, z)
   sh_x = 0
   sh_z = 0
@@ -185,7 +189,6 @@ function push_obs(s)
   if w == 1 then shallow_here = 1 end
   local deep_here = 0
   if w == 2 then deep_here = 1 end
-  -- nearest four active carrots
   local cidx = {}
   local cdist = {}
   for i = 1, CARROT_COUNT do
@@ -254,15 +257,16 @@ function push_obs(s)
   local threat = 0
   if pd < 6 and pig_pspeed > 4.5 then threat = 1 end
   local near_carrot = 0
-  for i = 1, CARROT_COUNT do
-    if pig_carrot_cd[i] <= 0 then
-      local dx = pig_cx[i] - x
-      local dz = pig_cz[i] - z
-      if dx * dx + dz * dz <= 1.6 * 1.6 then near_carrot = 1 break end
+  if pig_hunger[s] < 0.80 then
+    for i = 1, CARROT_COUNT do
+      if pig_carrot_cd[i] <= 0 then
+        local dx = pig_cx[i] - x
+        local dz = pig_cz[i] - z
+        if dx * dx + dz * dz <= 1.6 * 1.6 then near_carrot = 1 break end
+      end
     end
   end
 
-  -- New observations 48..58: water time, panic, player closeness, spacing, shore.
   local water_t = pig_water_t[s]
   local panic = clamp(pig_panic[s] / 5.0, 0, 1)
   local panic_flag = 0
@@ -333,7 +337,7 @@ function push_obs(s)
   ai.observe(s, ch, nc) ch = ch + 1
   ai.observe(s, ch, near_carrot) ch = ch + 1
   local ph = pig_time * 55 + s * 137
-  local ph2 = pig_time * 10 + s * 53
+  local ph2 = pig_time * 0.35 + s * 53
   ai.observe(s, ch, math.sin(ph)) ch = ch + 1
   ai.observe(s, ch, math.cos(ph)) ch = ch + 1
   ai.observe(s, ch, math.sin(ph2)) ch = ch + 1
@@ -388,7 +392,7 @@ function reset_episode()
     pig_z[s] = scz + math.cos(a * 57.2958) * spread
     if pig_x[s] < WMIN + 1 then pig_x[s] = WMIN + 1 elseif pig_x[s] > WMAX - 1 then pig_x[s] = WMAX - 1 end
     if pig_z[s] < WMIN + 1 then pig_z[s] = WMIN + 1 elseif pig_z[s] > WMAX - 1 then pig_z[s] = WMAX - 1 end
-    pig_hunger[s] = 0.25
+    pig_hunger[s] = 0.18 + h2(s * 7 + pig_ep * 13, 91) * 0.72
     pig_spd[s] = 0
     pig_rolling[s] = 0
     pig_sleeping[s] = 0
@@ -396,7 +400,15 @@ function reset_episode()
     pig_panic[s] = 0
     pig_prev_cd[s] = 99
     pig_prev_wd[s] = 99
+    pig_prev_x[s] = pig_x[s]
     pig_starved[s] = 0
+    pig_eat_t[s] = 0
+    pig_eat_i[s] = 0
+    pig_anchor_x[s] = pig_x[s]
+    pig_anchor_z[s] = pig_z[s]
+    pig_anchor_t[s] = 0
+    pig_turn_acc[s] = 0
+    pig_heading[s] = 999
     entity.place(s, pig_x[s], pig_z[s], 0)
     ai.model_reset(s)
   end
@@ -419,7 +431,15 @@ function start()
   pig_panic = {}
   pig_prev_cd = {}
   pig_prev_wd = {}
+  pig_prev_x = {}
   pig_starved = {}
+  pig_eat_t = {}
+  pig_eat_i = {}
+  pig_anchor_x = {}
+  pig_anchor_z = {}
+  pig_anchor_t = {}
+  pig_turn_acc = {}
+  pig_heading = {}
   pig_cx = {}
   pig_cz = {}
 
@@ -434,9 +454,9 @@ function start()
   ai.rule(7, 1.0, "Keep distance from player")
   ai.rule(8, -3.0, "Avoid deep water")
   ai.rule(9, -18.0, "Do not starve")
-  ai.rule(10, 1.0, "Approach carrot")
-  ai.rule(11, 0.8, "Approach shallow water")
-  ai.rule(12, -2.0, "No rolling hungry or at night")
+  ai.rule(10, 1.2, "Seek food when hungry (east if none)")
+  ai.rule(11, 0.8, "Approach shallow water when full")
+  ai.rule(12, -8.0, "Do not stay put, spin, or roll wrongly")
   ai.rule(13, -14.0, "Do not linger or sleep in water")
   ai.rule(14, -6.0, "Give herd mates space")
   ai.rule(15, 2.0, "Panic together away from player")
@@ -501,7 +521,6 @@ function update(dt)
     end
   end
 
-  -- Panic timers decay; simulated player attack sends the nearby herd into panic.
   for _, s in ipairs(PIG_SLOTS) do
     if pig_panic[s] > 0 then
       pig_panic[s] = pig_panic[s] - dt
@@ -551,10 +570,49 @@ function update(dt)
     local sleeping = 0
     if sleep_cmd > 0.30 and w == 0 and panic_on == 0 then sleeping = 1 end
     local rolling = 0
-    if sleeping == 0 and shallow == 1 and pig_water_t[s] < 1.2 and roll_cmd > 0.1 and panic_on == 0 then rolling = 1 end
+    if sleeping == 0 and shallow == 1 and pig_water_t[s] < 1.2 and roll_cmd > 0.1 and panic_on == 0 and pig_hunger[s] >= 0.45 then rolling = 1 end
+
+    -- Timed plant eating: lock in place ~1.1 s, then remove carrot + gain hunger.
+    local eating = 0
+    if pig_eat_t[s] > 0 then
+      if panic_on == 1 or w ~= 0 then
+        pig_eat_t[s] = 0
+      else
+        eating = 1
+        pig_eat_t[s] = pig_eat_t[s] - 1
+        if pig_eat_t[s] <= 0 then
+          local ci = pig_eat_i[s]
+          if ci >= 1 and ci <= CARROT_COUNT and pig_carrot_cd[ci] <= 0 then
+            local before = pig_hunger[s]
+            pig_hunger[s] = clamp(pig_hunger[s] + 0.65, 0, 1)
+            if before < 0.80 then ai.score(s, 0, 1.0) end
+            pig_carrot_cd[ci] = 100
+          end
+          pig_eat_t[s] = 0
+          pig_eat_i[s] = 0
+        end
+      end
+    elseif sleeping == 0 and rolling == 0 and panic_on == 0 and w == 0 and eat_cmd > 0.15 and pig_hunger[s] < 0.80 then
+      local pick = 0
+      local best = 2.56
+      for i = 1, CARROT_COUNT do
+        if pig_carrot_cd[i] <= 0 then
+          local dx = pig_cx[i] - x
+          local dz = pig_cz[i] - z
+          local d2 = dx * dx + dz * dz
+          if d2 <= best then best = d2 pick = i end
+        end
+      end
+      if pick > 0 then
+        eating = 1
+        pig_eat_t[s] = EAT_TICKS
+        pig_eat_i[s] = pick
+      end
+    end
 
     local spd = 0
-    if sleeping == 0 and rolling == 0 then
+    local moved = 0
+    if eating == 0 and sleeping == 0 and rolling == 0 then
       local eff_sprint = sprint
       if panic_on == 1 and eff_sprint < 0.85 then eff_sprint = 0.85 end
       spd = 1.35 + eff_sprint * 1.4
@@ -562,6 +620,7 @@ function update(dt)
       z = z + mz * spd * dt
       if x < WMIN then x = WMIN elseif x > WMAX then x = WMAX end
       if z < WMIN then z = WMIN elseif z > WMAX then z = WMAX end
+      moved = spd * mag
     end
     local w_new = water_at(x, z)
     if w_new ~= 0 then
@@ -569,44 +628,72 @@ function update(dt)
     else
       pig_water_t[s] = 0
     end
-    local burn = 0.025
-    if sleeping == 0 and rolling == 0 then burn = burn + sprint * 0.02 end
-    pig_hunger[s] = clamp(pig_hunger[s] + burn * dt * 1.2, 0, 1)
-    local moved = spd * mag
+    local burn = 0.0022
+    if sprint > 0.05 and eating == 0 and sleeping == 0 and rolling == 0 then burn = burn + sprint * 0.0025 end
+    if sleeping == 1 then burn = burn * 0.4 end
+    if eating == 0 then
+      pig_hunger[s] = clamp(pig_hunger[s] - burn * dt, 0, 1)
+    end
     pig_spd[s] = moved
 
-    -- Graze on grass
-    if sleeping == 0 and rolling == 0 and panic_on == 0 and graze_cmd > 0.15 and w == 0 and moved < 0.5 and pig_hunger[s] > 0.02 then
+    -- Graze on grass (tops hunger up to 0.65 only)
+    if eating == 0 and sleeping == 0 and rolling == 0 and panic_on == 0 and graze_cmd > 0.15 and w == 0 and moved < 0.5 and pig_hunger[s] < 0.65 then
       local before = pig_hunger[s]
-      pig_hunger[s] = clamp(pig_hunger[s] - 0.01 * dt * 1.2, 0, 1)
-      if pig_hunger[s] < before then
+      pig_hunger[s] = clamp(pig_hunger[s] + 0.0018 * dt, 0, 0.65)
+      if pig_hunger[s] > before then
         ai.score(s, 1, dt)
       end
     end
 
-    -- Eat a wild carrot when commanded and in reach
-    if sleeping == 0 and rolling == 0 and panic_on == 0 and eat_cmd > 0.15 then
-      for i = 1, CARROT_COUNT do
-        if pig_carrot_cd[i] <= 0 then
-          local dx = pig_cx[i] - x
-          local dz = pig_cz[i] - z
-          if dx * dx + dz * dz <= 1.6 * 1.6 then
-            local was_hungry = 0
-            if pig_hunger[s] > 0.12 then was_hungry = 1 end
-            pig_hunger[s] = clamp(pig_hunger[s] - 0.65, 0, 1)
-            if was_hungry == 1 then ai.score(s, 0, 1.0) end
-            pig_carrot_cd[i] = 100
-            break
-          end
-        end
-      end
-    end
-
-    if pig_hunger[s] >= 0.999 and pig_starved[s] == 0 then
+    if pig_hunger[s] <= 0.05 and pig_starved[s] == 0 then
       pig_starved[s] = 1
       ai.score(s, 9, 1.0)
-    elseif pig_hunger[s] < 0.5 then
+    elseif pig_hunger[s] > 0.25 then
       pig_starved[s] = 0
+    end
+
+    -- Heading tracking for staying-put / spinning penalty.
+    local active = 0
+    if sleeping == 0 and rolling == 0 and eating == 0 and graze_cmd <= 0.15 then active = 1 end
+    if active == 1 then
+      local mdx = x - pig_anchor_x[s]
+      local mdz = z - pig_anchor_z[s]
+      local stepx = mx * spd * dt
+      local stepz = mz * spd * dt
+      local stepd = math.sqrt(stepx * stepx + stepz * stepz)
+      if stepd > 0.02 then
+        local ang = math.atan2(stepx, stepz)
+        if pig_heading[s] ~= 999 then
+          local da = ang - pig_heading[s]
+          while da > 3.14159 do da = da - 6.28318 end
+          while da < -3.14159 do da = da + 6.28318 end
+          local aa = math.abs(da)
+          pig_turn_acc[s] = pig_turn_acc[s] + da
+        end
+        pig_heading[s] = ang
+      end
+      pig_anchor_t[s] = pig_anchor_t[s] + dt
+      if pig_anchor_t[s] >= 4.0 then
+        local dd = math.sqrt(mdx * mdx + mdz * mdz)
+        if dd < 1.2 then
+          ai.score(s, 12, 1.0 - dd / 1.2)
+        end
+        local ta = pig_turn_acc[s]
+        if ta < 0 then ta = -ta end
+        if ta > 4.2 then
+          ai.score(s, 12, clamp((ta - 4.2) / 3.5, 0, 1))
+        end
+        pig_anchor_x[s] = x
+        pig_anchor_z[s] = z
+        pig_anchor_t[s] = 0
+        pig_turn_acc[s] = 0
+      end
+    else
+      pig_anchor_x[s] = x
+      pig_anchor_z[s] = z
+      pig_anchor_t[s] = 0
+      pig_turn_acc[s] = 0
+      pig_heading[s] = 999
     end
 
     pig_rolling[s] = rolling
@@ -631,7 +718,6 @@ function update(dt)
     local water_t = pig_water_t[s]
     local panic_on = pig_panic[s] > 0.05
 
-    -- nearest carrot / nearest water distance for shaping
     local cd = 99
     for i = 1, CARROT_COUNT do
       if pig_carrot_cd[i] <= 0 then
@@ -642,19 +728,30 @@ function update(dt)
       end
     end
     if cd > 99 then cd = 99 end
-    local delta_c = pig_prev_cd[s] - cd
-    if delta_c > 0.5 then delta_c = 0.5 end
-    if delta_c > 0 and night == 0 and pig_hunger[s] > 0.3 then ai.score(s, 10, delta_c) end
+    if night == 0 and hunger_yes(pig_hunger[s]) then
+      local delta_c = pig_prev_cd[s] - cd
+      if delta_c > 0.5 then delta_c = 0.5 end
+      if cd < 99 and delta_c > 0 then ai.score(s, 10, delta_c) end
+      if cd >= 99 then
+        local dxp = x - pig_prev_x[s]
+        if dxp > 0 then ai.score(s, 10, math.min(dxp, 0.3)) end
+      end
+    elseif night == 0 and pig_hunger[s] >= 0.85 then
+      local delta_c = pig_prev_cd[s] - cd
+      if delta_c > 0.5 then delta_c = 0.5 end
+      if delta_c > 0 then ai.score(s, 10, -delta_c) end
+    end
     pig_prev_cd[s] = cd
+    pig_prev_x[s] = x
+
     calc_shallow_dir(x, z)
     local wd = ns_d
     if shallow == 1 then wd = 0 end
     local delta_w = pig_prev_wd[s] - wd
     if delta_w > 0.5 then delta_w = 0.5 end
-    if delta_w > 0 and shallow == 0 then ai.score(s, 11, delta_w) end
+    if delta_w > 0 and shallow == 0 and night == 0 and pig_hunger[s] >= 0.45 and pig_hunger[s] >= 0.72 then ai.score(s, 11, delta_w) end
     pig_prev_wd[s] = wd
 
-    -- nearest other pig
     local nd = 99
     local ndx, ndz = 0, 0
     for _, o in ipairs(PIG_SLOTS) do
@@ -673,10 +770,10 @@ function update(dt)
       end
     end
     if rolling == 1 then
-      if night == 0 and pig_hunger[s] < 0.6 and shallow == 1 and water_t <= 1.2 and not panic_on then
+      if night == 0 and pig_hunger[s] >= 0.45 and shallow == 1 and water_t <= 1.2 and not panic_on then
         ai.score(s, 3, dt)
       else
-        ai.score(s, 12, dt)
+        ai.score(s, 12, dt * 0.5)
       end
     end
     if night == 1 then
@@ -691,7 +788,6 @@ function update(dt)
     end
     if deep == 1 then ai.score(s, 8, dt) end
 
-    -- Water punishment: lingering after 1.2 s, and trying to sleep in water.
     local over = clamp((water_t - 1.2) / 3.0, 0, 1)
     if over > 0 and not panic_on then ai.score(s, 13, dt * over) end
     if w ~= 0 and sleep_cmd > 0.15 then ai.score(s, 13, dt * 2.0) end
@@ -722,4 +818,10 @@ function update(dt)
     end
     push_obs(s)
   end
+end
+
+-- Hunger helper kept local: low hunger (satiety < 0.72) means seek food.
+function hunger_yes(h)
+  if h < 0.72 then return 1 end
+  return 0
 end

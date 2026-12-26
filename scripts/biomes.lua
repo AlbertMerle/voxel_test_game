@@ -60,10 +60,15 @@ function biome_at(x, z)
 end
 
 function biome_plant_tree(tx, tz, top, r)
-    if tx < 2 or tx > 87 or tz < 2 or tz > 87 then return false end
-    if top < 67 or top > 108 then return false end
+    if tx < -900000 or tx > 900000 or tz < -900000 or tz > 900000 then return false end
+    if top < tt_sea + 1 or top > world_max_y - 12 then return false end
     if voxel.get(tx, top, tz) ~= 2 then return false end
     if voxel.get(tx, top + 1, tz) ~= 0 then return false end
+    local px = player.get(0)
+    local pz = player.get(2)
+    local pdxx = tx + 0.5 - px
+    local pdzz = tz + 0.5 - pz
+    if pdxx * pdxx + pdzz * pdzz < 25 then return false end
 
     for s = 13, 18 do
         if entity.alive(s) == 1 then
@@ -91,6 +96,19 @@ function biome_plant_tree(tx, tz, top, r)
     return true
 end
 
+-- Pine tree placement (Pine Wilds): pine schematics, keep clear of the player.
+function pine_tree_plant_at(tx, tz, top)
+    local px = player.get(0)
+    local pz = player.get(2)
+    local pdxx = tx + 0.5 - px
+    local pdzz = tz + 0.5 - pz
+    if pdxx * pdxx + pdzz * pdzz < 25 then return false end
+    if top < tt_pine_sea + 2 or top > tt_pine_sea + 31 then return false end
+    if not pine_can_plant(tx, tz, top) then return false end
+    local v = pine_variant_at(tx, tz, 911)
+    return pine_plant(tx, tz, top, v)
+end
+
 function biome_init(seed, spawn_x, spawn_z)
     biome_seed = (seed or 1) % 999000
     biome_done = {}
@@ -100,6 +118,7 @@ function biome_init(seed, spawn_x, spawn_z)
 end
 
 function biome_update(px, pz)
+    if biome_done == nil then biome_done = {} end
     if biome_chunks_edited >= biome_max_chunks then return end
 
     if biome_cur_cx == nil then
@@ -113,7 +132,7 @@ function biome_update(px, pz)
             for dz = -4, 4 do
                 local cx = pcx + dx
                 local cz = pcz + dz
-                if cx >= 0 and cx <= 5 and cz >= 0 and cz <= 5 then
+                if cx >= -55000 and cx <= 55000 and cz >= -55000 and cz <= 55000 then
                     local key = cx .. "," .. cz
                     if not biome_done[key] then
                         local d2 = dx * dx + dz * dz
@@ -152,16 +171,40 @@ function biome_update(px, pz)
         local tx = biome_gx * 3 + ox
         local tz = biome_gz * 3 + oz
         if tx >= biome_x0 and tx <= biome_x1 and tz >= biome_z0 and tz <= biome_z1 then
-            if biome_at(tx, tz) == 1 then
-                local density = biome_hash2(tx, tz, biome_seed + 99)
-                if density < 0.85 then
-                    local top = voxel.top(tx, tz)
-                    local r = biome_hash2(tx, tz, biome_seed + 211)
-                    if biome_plant_tree(tx, tz, top, r) then
-                        biome_planted = true
-                        planted_this_frame = true
+            local density = biome_hash2(tx, tz, biome_seed + 99)
+            local planted = false
+            if tt_pine_active then
+                local kind = pine_biome_at(tx, tz)
+                if kind >= PINE_PINE_FOREST then
+                    if density < 0.34 then
+                        local top = world_top_at(tx, tz)
+                        if pine_tree_plant_at(tx, tz, top) then planted = true end
+                    end
+                elseif kind == PINE_FOREST then
+                    if density < 0.42 then
+                        local top = world_top_at(tx, tz)
+                        local r = biome_hash2(tx, tz, biome_seed + 211)
+                        if biome_plant_tree(tx, tz, top, r) then planted = true end
+                    end
+                else
+                    if density < 0.045 then
+                        local top = world_top_at(tx, tz)
+                        if pine_tree_plant_at(tx, tz, top) then planted = true end
                     end
                 end
+            else
+                local forest = biome_at(tx, tz) == 1
+                local thr = 0.85
+                if not forest then thr = 0.12 end
+                if density < thr then
+                    local top = world_top_at(tx, tz)
+                    local r = biome_hash2(tx, tz, biome_seed + 211)
+                    if biome_plant_tree(tx, tz, top, r) then planted = true end
+                end
+            end
+            if planted then
+                biome_planted = true
+                planted_this_frame = true
             end
         end
 
@@ -181,4 +224,30 @@ function biome_update(px, pz)
         end
         if planted_this_frame then return end
     end
+end
+
+-- Straight-line starter trees around a custom-terrain spawn so wood is reachable at once.
+-- One tree per update keeps voxel.fill edits under the 8-per-callback geometry budget.
+biome_starter_ox = {-9, 9, 0, 0, -14, 14, 6, -6, 15, -15, -13, 13}
+biome_starter_oz = {0, 0, -9, 9, 4, -4, 14, -14, 13, -13, -11, 11}
+function biome_try_starter(cx, cz, i)
+    if i < 1 or i > 12 then return false end
+    local tx = math.floor(cx) + biome_starter_ox[i]
+    local tz = math.floor(cz) + biome_starter_oz[i]
+    local top = world_surface_exact(tx, tz)
+    if top > tt_sea + 1 and top < world_max_y - 12 then
+        local r = biome_hash2(tx, tz, biome_seed + 311)
+        return biome_plant_tree(tx, tz, top, r)
+    end
+    return false
+end
+
+-- Starter pine trees around a Pine Wilds spawn (one per update to respect edit limits).
+function pine_try_starter(cx, cz, i)
+    if i < 1 or i > 12 then return false end
+    local tx = math.floor(cx) + biome_starter_ox[i]
+    local tz = math.floor(cz) + biome_starter_oz[i]
+    local top = world_surface_exact(tx, tz)
+    if top < tt_pine_sea + 2 or top > tt_pine_sea + 31 then return false end
+    return pine_tree_plant_at(tx, tz, top)
 end

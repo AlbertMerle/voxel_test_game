@@ -18,7 +18,7 @@ import pinecone_ai as pa  # noqa: E402
 
 
 sys.path.insert(0, os.path.dirname(__file__))
-from animal_teachers import teacher_pig, teacher_chicken  # noqa: E402
+from animal_teachers import teacher_pig, teacher_chicken, teacher_sheep  # noqa: E402
 
 
 def clamp(v, lo, hi):
@@ -61,7 +61,7 @@ def synth_pig(n, rng):
             if rng.random() < 0.78:
                 if k == 0 and rng.random() < 0.12:
                     d = rng.uniform(0.8, 1.6)
-                    near = 1.0
+                    near = 1.0 if float(o[1]) < 0.80 else 0.0
                 else:
                     d = rng.uniform(1.5, 32.0)
                 dx, dz, dn = rand_dir_vec(rng, d, 24.0)
@@ -213,11 +213,17 @@ def synth_chicken(n, rng):
         o[37] = 1.0 if rng.random() < 0.2 else 0.0
         o[38] = 1.0 if rng.random() < 0.25 else 0.0
         o[39] = night_close
-        if rng.random() < 0.75:
-            o[40], o[41], o[42] = rand_dir_vec(rng, rng.uniform(2.0, 24.0), 24.0)
+        near_plant = 0.0
+        if rng.random() < 0.72:
+            if rng.random() < 0.14:
+                pl_d = rng.uniform(0.8, 1.6)
+                near_plant = 1.0 if float(o[1]) < 0.80 else 0.0
+            else:
+                pl_d = rng.uniform(1.5, 32.0)
+            o[40], o[41], o[42] = rand_dir_vec(rng, pl_d, 24.0)
         else:
             o[40], o[41], o[42] = 0.0, 0.0, 1.0
-        o[43] = 1.0 if depth > 0 else 0.0
+        o[43] = near_plant
         ph = rng.uniform(0.0, 2.0 * math.pi)
         o[44], o[45] = math.sin(ph), math.cos(ph)
         ph2 = rng.uniform(0.0, 2.0 * math.pi)
@@ -249,6 +255,115 @@ def synth_chicken(n, rng):
         o[54] = (1.0 / 3.0) if nd_eff <= 1.5 else 0.0
         o[55] = float(o[3]) if depth > 0 else 0.0
     acts = np.stack([teacher_chicken(obs[i]) for i in range(n)]).astype(np.float32)
+    return obs, acts
+
+
+def synth_sheep(n, rng):
+    obs = np.zeros((n, IN_DIM), dtype=np.float32)
+    for i in range(n):
+        o = obs[i]
+        o[0] = 1.0
+        o[1] = rng.uniform(0.0, 1.0)
+        tod = rng.uniform(0.0, 24.0)
+        th = math.radians(tod * 15.0)
+        ts, tc = math.sin(th), math.cos(th)
+        o[2] = clamp(tc * 0.5 + 0.5, 0.0, 1.0)
+        o[3] = 1.0 if (tod >= 19.0 or tod < 5.0) else 0.0
+        o[4], o[5] = ts, tc
+        depth = rng.choice([0, 1, 2], p=[0.78, 0.14, 0.08])
+        o[6] = 1.0 if depth == 0 else 0.0
+        o[7] = 1.0 if depth > 0 else 0.0
+        o[8] = 1.0 if depth == 1 else 0.0
+        o[9] = 1.0
+        o[10] = rng.uniform(0.0, 1.0)
+        o[11] = 1.0 if depth == 2 else 0.0
+        near = 0.0
+        for k in range(4):
+            if rng.random() < 0.78:
+                if k == 0 and rng.random() < 0.13:
+                    d = rng.uniform(0.8, 1.6)
+                    near = 1.0 if float(o[1]) < 0.80 else 0.0
+                else:
+                    d = rng.uniform(1.5, 32.0)
+                dx, dz, dn = rand_dir_vec(rng, d, 24.0)
+                o[12 + 3 * k], o[13 + 3 * k], o[14 + 3 * k] = dx, dz, dn
+            else:
+                o[12 + 3 * k], o[13 + 3 * k], o[14 + 3 * k] = 0.0, 0.0, 1.0
+        if depth == 1:
+            o[24], o[25], o[26] = 0.0, 0.0, 0.0
+        elif rng.random() < 0.72:
+            o[24], o[25], o[26] = rand_dir_vec(rng, rng.uniform(1.5, 24.0), 24.0)
+        else:
+            o[24], o[25], o[26] = 0.0, 0.0, 1.0
+        has_herd = rng.random() < 0.72
+        if has_herd:
+            o[27], o[28], o[29] = rand_dir_vec(rng, rng.uniform(1.0, 24.0), 24.0)
+        else:
+            o[27], o[28], o[29] = 0.0, 0.0, 1.0 / 24.0
+        has_sheep = rng.random() < 0.8
+        nd = 1.0
+        if has_sheep:
+            if rng.random() < 0.25:
+                nd = rng.uniform(0.5, 1.8)
+            else:
+                nd = rng.uniform(0.5, 16.0)
+            o[30], o[31], o[32] = rand_dir_vec(rng, nd, 16.0)
+            close_n = int(rng.integers(1, 4)) if nd <= 4.0 else 0
+            mid_n = close_n + (int(rng.integers(0, 4 - close_n)) if nd <= 10.0 and close_n < 3 else 0)
+            if nd <= 10.0 and mid_n == 0:
+                mid_n = 1
+            o[33] = close_n / 3.0
+            o[34] = mid_n / 3.0
+        else:
+            o[30], o[31], o[32] = 0.0, 0.0, 1.0 / 16.0
+            o[33], o[34] = 0.0, 0.0
+        if rng.random() < 0.30:
+            pd = rng.uniform(1.5, 3.2)
+        else:
+            pd = rng.uniform(1.5, 42.0)
+        o[35], o[36], o[37] = rand_dir_vec(rng, pd, 24.0)
+        pspeed = rng.uniform(0.0, 8.0)
+        o[38] = pspeed / 8.0
+        o[39] = 1.0 if (pd < 6.0 and pspeed > 3.2) else 0.0
+        o[40] = 0.0
+        o[41] = 1.0 if rng.random() < 0.25 else 0.0
+        o[42] = 1.0 if (o[3] > 0.5 and has_sheep and nd < 5.0) else 0.0
+        o[43] = near
+        ph = rng.uniform(0.0, 2.0 * math.pi)
+        o[44], o[45] = math.sin(ph), math.cos(ph)
+        ph2 = rng.uniform(0.0, 2.0 * math.pi)
+        o[46], o[47] = math.sin(ph2), math.cos(ph2)
+        if depth > 0:
+            wt = rng.uniform(0.0, 4.0) if rng.random() < 0.35 else rng.uniform(0.0, 1.5)
+            sd_ = None
+            if rng.random() < 0.85:
+                sd_ = rand_dir_vec(rng, rng.uniform(0.8, 16.0), 24.0)
+            if sd_ is not None:
+                o[56], o[57], o[58] = sd_
+        else:
+            wt = 0.0
+        o[48] = clamp(wt / 8.0, 0.0, 1.0)
+        o[49] = clamp((wt - 1.2) / 3.0, 0.0, 1.0)
+        pan = rng.random() < 0.13
+        if pan:
+            o[50] = rng.uniform(0.25, 1.0)
+            o[51] = 1.0
+            o[35], o[36], o[37] = rand_dir_vec(rng, rng.uniform(1.5, 16.0), 24.0)
+            o[39] = 1.0 if o[37] * 24.0 < 6.0 else o[39]
+        else:
+            o[50], o[51] = 0.0, 0.0
+        pd_eff = float(o[37]) * 24.0
+        o[52] = clamp((3.2 - pd_eff) / 3.2, 0.0, 1.0)
+        if has_sheep:
+            o[53] = clamp((2.0 - nd) / 2.0, 0.0, 1.0)
+            o[54] = (1.0 / 3.0) if nd <= 1.5 else 0.0
+        else:
+            o[53], o[54] = 0.0, 0.0
+        if depth > 0:
+            o[55] = max(float(o[2]), float(o[3]))
+        else:
+            o[55] = 0.0
+    acts = np.stack([teacher_sheep(obs[i]) for i in range(n)]).astype(np.float32)
     return obs, acts
 
 IN_DIM = 59
@@ -333,7 +448,7 @@ def export_pcnn(model, path, quant="q8"):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["pig", "chicken"])
+    ap.add_argument("kind", choices=["pig", "chicken", "sheep"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--epochs", type=int, default=10)
@@ -362,6 +477,8 @@ def main():
         rng = np.random.default_rng(args.seed)
         if args.kind == "pig":
             sx, sy = synth_pig(args.synthetic, rng)
+        elif args.kind == "sheep":
+            sx, sy = synth_sheep(args.synthetic, rng)
         else:
             sx, sy = synth_chicken(args.synthetic, rng)
         flat_x_np = np.concatenate([flat_x_np, sx], axis=0)

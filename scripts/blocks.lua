@@ -62,6 +62,7 @@ if id == 12 then return 7 end
 if id == 13 then return 9 end
 if id == 14 then return 22 end
 if id == 15 then return 32 end
+if id == 17 then return 5 end
 if id == 16 then return 33 end
 if id == 20 then return 13 end
 if id == 22 then return 12 end

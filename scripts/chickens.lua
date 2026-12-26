@@ -1,7 +1,12 @@
 -- Chickens driven by Pinecone AI (.pcnn model slot 1). Every chicken shares the
 -- one loaded 505,440-parameter model; each slot keeps its own recurrent state.
--- The 59 observations and 8 action channels match scripts/training/train_chicken_ai.lua.
--- New obs 48..58 track water time, panic, player closeness, spacing and shore escape.
+-- The 59 observations (chicken_brain.pcnn) and 8 action channels match
+-- scripts/training/train_chicken_ai.lua.
+-- obs[1] is hunger/satiety 0..1 where 1 = FULL (100); obs[40..42] are the
+-- nearest edible plant vector and obs[43] is the near-plant flag.
+-- The peck action eats an edible plant over a timed 1.1 s peck animation
+-- (grass rustle sounds, plant removed, hunger +0.55). Grass pecking tops up to
+-- 0.65. Steering is smoothed, turn-limited and anti-linger.
 
 chk_hp = 0
 chk_ai_ready = false
@@ -33,10 +38,24 @@ chk_sd = 0
 chk_wbx = 0
 chk_wbz = 0
 chk_wbd = 24
+chk_eat_t = {}
+chk_eat_x = {}
+chk_eat_y = {}
+chk_eat_z = {}
+chk_eat_snd_t = {}
+chk_plant_x = {}
+chk_plant_y = {}
+chk_plant_z = {}
+chk_plant_pid = {}
+chk_steer_x = {}
+chk_steer_z = {}
+chk_linger_x = {}
+chk_linger_z = {}
+chk_linger_t = {}
 
 for s = 13, 18 do
   chk_ai_t[s] = 0
-  chk_hunger[s] = 0.35
+  chk_hunger[s] = 0.7
   chk_yaw[s] = 0
   chk_pecking[s] = 0
   chk_sprinting[s] = 0
@@ -56,6 +75,20 @@ for s = 13, 18 do
   chk_shore_x[s] = 0
   chk_shore_z[s] = 0
   chk_shore_d[s] = 0
+  chk_eat_t[s] = 0
+  chk_eat_x[s] = 0
+  chk_eat_y[s] = 0
+  chk_eat_z[s] = 0
+  chk_eat_snd_t[s] = 0
+  chk_plant_x[s] = 0
+  chk_plant_y[s] = 0
+  chk_plant_z[s] = 0
+  chk_plant_pid[s] = PLANT_NONE
+  chk_steer_x[s] = 0
+  chk_steer_z[s] = 0
+  chk_linger_x[s] = 0
+  chk_linger_z[s] = 0
+  chk_linger_t[s] = 0
 end
 
 function chk_clamp(v, lo, hi)
@@ -97,10 +130,10 @@ function chk_scan_area(x, y, z, bx, by, bz, in_water)
   local bsz = 0
   local bs_found = 0
   local r = 7
-  for tx = bx - r, bx + r do
-    for tz = bz - r, bz + r do
-      local top = voxel.top(tx, tz)
-      if top > 0 and top <= 116 then
+  for tx = bx - r, bx + r, 4 do
+    for tz = bz - r, bz + r, 4 do
+      local top = world_top_at(tx, tz)
+      if top > world_min_y and top <= world_max_y - 4 then
         local above = voxel.get(tx, top + 1, tz)
         local dx = tx + 0.5 - x
         local dz = tz + 0.5 - z
@@ -153,10 +186,10 @@ function chicken_ai_observe(s)
   local bx = math.floor(x)
   local by = math.floor(y + 0.1)
   local bz = math.floor(z)
-  if by < 1 then by = 1 elseif by > 117 then by = 117 end
+  if by < world_min_y + 1 then by = world_min_y + 1 elseif by > world_max_y - 3 then by = world_max_y - 3 end
   local cur_b = voxel.get(bx, by, bz)
   local above_b = voxel.get(bx, by + 1, bz)
-  local below_b = by > 1 and voxel.get(bx, by - 1, bz) or 1
+  local below_b = by > world_min_y and voxel.get(bx, by - 1, bz) or 1
   local in_water = 0
   if cur_b == 6 or above_b == 6 then in_water = 1 end
   local shallow = 0
@@ -171,6 +204,22 @@ function chicken_ai_observe(s)
   chk_shore_x[s] = chk_sdx
   chk_shore_z[s] = chk_sdz
   chk_shore_d[s] = chk_sd
+
+  plant_find_near("chicken", x, y, z, 32)
+  local cn = plant_n
+  if cn > 0 then
+    chk_plant_x[s] = plant_nx[1]
+    chk_plant_y[s] = plant_ny[1]
+    chk_plant_z[s] = plant_nz[1]
+    chk_plant_pid[s] = plant_npid[1]
+  else
+    chk_plant_x[s] = 0
+    chk_plant_y[s] = 0
+    chk_plant_z[s] = 0
+    chk_plant_pid[s] = PLANT_NONE
+  end
+  local near_plant = 0
+  if cn > 0 and plant_nd[1] <= 2.56 and chk_hunger[s] < 0.80 then near_plant = 1 end
 
   local d1 = 999
   local d2 = 999
@@ -320,12 +369,22 @@ function chicken_ai_observe(s)
   ai.observe(s, ch, chk_sprinting[s]) ch = ch + 1
   ai.observe(s, ch, chk_resting[s]) ch = ch + 1
   ai.observe(s, ch, night_close) ch = ch + 1
-  ai.observe(s, ch, chk_clamp(chk_wbx / 24, -1, 1)) ch = ch + 1
-  ai.observe(s, ch, chk_clamp(chk_wbz / 24, -1, 1)) ch = ch + 1
-  ai.observe(s, ch, chk_clamp(chk_wbd / 24, 0, 1)) ch = ch + 1
-  ai.observe(s, ch, in_water) ch = ch + 1
+  -- 40..42 nearest edible plant vector (dx/24, dz/24, dist/24); 43 near plant flag.
+  if cn > 0 then
+    local plant_dx = plant_nx[1] + 0.5 - x
+    local plant_dz = plant_nz[1] + 0.5 - z
+    local plant_d = math.sqrt(plant_nd[1])
+    ai.observe(s, ch, chk_clamp(plant_dx / 24, -1, 1)) ch = ch + 1
+    ai.observe(s, ch, chk_clamp(plant_dz / 24, -1, 1)) ch = ch + 1
+    ai.observe(s, ch, chk_clamp(plant_d / 24, 0, 1)) ch = ch + 1
+  else
+    ai.observe(s, ch, 0) ch = ch + 1
+    ai.observe(s, ch, 0) ch = ch + 1
+    ai.observe(s, ch, 1) ch = ch + 1
+  end
+  ai.observe(s, ch, near_plant) ch = ch + 1
   local ph = chk_ai_time * 55 + s * 137
-  local ph2 = chk_ai_time * 10 + s * 53
+  local ph2 = chk_ai_time * 0.35 + s * 53
   ai.observe(s, ch, math.sin(ph)) ch = ch + 1
   ai.observe(s, ch, math.cos(ph)) ch = ch + 1
   ai.observe(s, ch, math.sin(ph2)) ch = ch + 1
@@ -398,7 +457,6 @@ function spawn_flock()
   local pz = player.get(2)
   local cx = px - (px % 1) + dx
   local cz = pz - (pz % 1) + dz
-  if cx < 4 or cx > 85 or cz < 4 or cz > 85 then return end
   for ps = 22, 25 do
     if entity.alive(ps) == 1 then
       local ddx = entity.get(ps, 0) - cx
@@ -406,7 +464,7 @@ function spawn_flock()
       if ddx * ddx + ddz * ddz < 256 then return end
     end
   end
-  if voxel.get(cx, voxel.top(cx, cz), cz) ~= 2 then return end
+  if voxel.get(cx, world_top_at(cx, cz), cz) ~= 2 then return end
   local want = irand(2, 6)
   local made = 0
   local tries = 0
@@ -416,7 +474,7 @@ function spawn_flock()
   while made < want and tries < 16 and s <= 18 do
     local x = cx + irand(-3, 3)
     local z = cz + irand(-3, 3)
-    local top = voxel.top(x, z)
+    local top = world_top_at(x, z)
     if voxel.get(x, top, z) == 2 and voxel.get(x, top + 1, z) == 0 then
       local yaw = random.range(0, 360)
       entity.spawn(s, x + 0.5, top + 1, z + 0.5, 0.375, 0.75, 0.656, 1, 1, 1)
@@ -426,7 +484,7 @@ function spawn_flock()
       entity.yaw(s, yaw)
       entity.anim(s, 0, 1)
       entity.hitbox(s, 0, 0, 0, 0.55, 0.75, 0.55)
-      chk_hunger[s] = random.range(0.28, 0.42)
+      chk_hunger[s] = random.range(0.55, 0.85)
       chk_ai_t[s] = random.range(0.04, 0.14)
       chk_yaw[s] = yaw
       chk_pecking[s] = 0
@@ -447,6 +505,20 @@ function spawn_flock()
       chk_shore_x[s] = 0
       chk_shore_z[s] = 0
       chk_shore_d[s] = 0
+      chk_eat_t[s] = 0
+      chk_eat_x[s] = 0
+      chk_eat_y[s] = 0
+      chk_eat_z[s] = 0
+      chk_eat_snd_t[s] = 0
+      chk_plant_x[s] = 0
+      chk_plant_y[s] = 0
+      chk_plant_z[s] = 0
+      chk_plant_pid[s] = PLANT_NONE
+      chk_steer_x[s] = 0
+      chk_steer_z[s] = 0
+      chk_linger_x[s] = x + 0.5
+      chk_linger_z[s] = z + 0.5
+      chk_linger_t[s] = 0
       ai.model_reset(s)
       chicken_ai_observe(s)
       ai.infer(s, 1)
@@ -480,7 +552,7 @@ function chicken_tick(dt)
       local ex = entity.get(s, 0)
       local ey = entity.get(s, 1)
       local ez = entity.get(s, 2)
-      if ey < -20 then
+      if ey < world_min_y - 20 then
         entity.remove(s)
       else
         local dx = ex - px
@@ -494,10 +566,10 @@ function chicken_tick(dt)
         local bx = math.floor(ex)
         local by = math.floor(ey + 0.1)
         local bz = math.floor(ez)
-        if by < 1 then by = 1 elseif by > 117 then by = 117 end
+        if by < world_min_y + 1 then by = world_min_y + 1 elseif by > world_max_y - 3 then by = world_max_y - 3 end
         local cur_b = voxel.get(bx, by, bz)
         local above_b = voxel.get(bx, by + 1, bz)
-        local below_b = by > 1 and voxel.get(bx, by - 1, bz) or 1
+        local below_b = by > world_min_y and voxel.get(bx, by - 1, bz) or 1
         local in_water = 0
         if cur_b == 6 or above_b == 6 then in_water = 1 end
         local deep = 0
@@ -598,6 +670,75 @@ function chicken_tick(dt)
           end
         end
 
+        -- Plant eating state: peck clip 1 plays once (~1.1 s), grass rustle
+        -- sound, then the plant disappears and hunger rises.
+        local eating_hold = 0
+        if chk_eat_t[s] > 0 then
+          eating_hold = 1
+          if panic_on == 1 or player_near == 1 or in_water == 1 then
+            chk_eat_t[s] = 0
+            entity.anim_speed(s, 1)
+            entity.anim(s, 0, 1)
+          else
+            chk_eat_t[s] = chk_eat_t[s] - dt
+            chk_eat_snd_t[s] = chk_eat_snd_t[s] - dt
+            if chk_eat_snd_t[s] <= 0 then
+              chk_eat_snd_t[s] = 0.4
+              animal_eat_sound(ex, ey, ez)
+            end
+            chk_spd[s] = 0
+            chk_pecking[s] = 1
+            chk_resting[s] = 0
+            chk_sprinting[s] = 0
+            chk_steer_x[s] = 0
+            chk_steer_z[s] = 0
+            entity.gravity(s, 1)
+            entity.velocity(s, 0, 0, 0)
+            entity.yaw(s, chk_yaw[s])
+            entity.anim_speed(s, 1)
+            entity.anim(s, 1, 0)
+            if chk_eat_t[s] <= 0 then
+              local pid = plant_eat_at(chk_eat_x[s], chk_eat_y[s], chk_eat_z[s])
+              if pid ~= PLANT_NONE then
+                plant_eat_chicken = plant_eat_chicken + 1
+                chk_hunger[s] = chk_clamp(chk_hunger[s] + plant_gain("chicken", pid), 0, 1)
+              end
+              chk_eat_t[s] = 0
+              entity.anim_speed(s, 1)
+              entity.anim(s, 0, 1)
+            end
+          end
+        elseif panic_on == 0 and player_near == 0 and in_water == 0 and grounded == 1 and rest_cmd <= 0.15 and peck_cmd > 0.15 and chk_hunger[s] < 0.82 and chk_plant_pid[s] ~= PLANT_NONE then
+          local epx = chk_plant_x[s] + 0.5 - ex
+          local epz = chk_plant_z[s] + 0.5 - ez
+          if epx * epx + epz * epz <= 2.56 then
+            eating_hold = 1
+            chk_eat_t[s] = plant_eat_duration("chicken")
+            chk_eat_x[s] = chk_plant_x[s]
+            chk_eat_y[s] = chk_plant_y[s]
+            chk_eat_z[s] = chk_plant_z[s]
+            chk_eat_snd_t[s] = 0.4
+            chk_yaw[s] = math.atan2(epx, epz)
+            chk_steer_x[s] = 0
+            chk_steer_z[s] = 0
+            chk_spd[s] = 0
+            chk_pecking[s] = 1
+            chk_resting[s] = 0
+            chk_sprinting[s] = 0
+            chk_linger_x[s] = ex
+            chk_linger_z[s] = ez
+            chk_linger_t[s] = 0
+            entity.gravity(s, 1)
+            entity.velocity(s, 0, 0, 0)
+            entity.yaw(s, chk_yaw[s])
+            entity.anim_speed(s, 1)
+            entity.anim(s, 0, 1)
+            entity.anim(s, 1, 0)
+            animal_eat_sound(ex, ey, ez)
+          end
+        end
+
+        if eating_hold == 0 then
         local resting = 0
         if rest_cmd > 0.15 and in_water == 0 and panic_on == 0 and player_near == 0 then resting = 1 end
         local pecking = 0
@@ -607,6 +748,59 @@ function chicken_tick(dt)
         chk_resting[s] = resting
         chk_sprinting[s] = 0
         if sprint_cmd > 0.3 then chk_sprinting[s] = 1 end
+
+        local drain = animal_hunger_drain("chicken") + sprint_cmd * animal_sprint_drain("chicken")
+        if resting == 1 then drain = drain * 0.4 end
+        chk_hunger[s] = chk_clamp(chk_hunger[s] - drain * dt, 0, 1)
+
+        -- Natural steering and anti-linger (gradual turns, no spinning).
+        local dmag = math.sqrt(mx * mx + mz * mz)
+        if dmag > 1 then mx = mx / dmag mz = mz / dmag dmag = 1 end
+        if resting == 0 and pecking == 0 and panic_on == 0 and in_water == 0 and grounded == 1 then
+          local ldx = ex - chk_linger_x[s]
+          local ldz = ez - chk_linger_z[s]
+          if ldx * ldx + ldz * ldz > 3.24 then
+            chk_linger_x[s] = ex
+            chk_linger_z[s] = ez
+            chk_linger_t[s] = 0
+          else
+            chk_linger_t[s] = chk_linger_t[s] + dt
+            if chk_linger_t[s] > 5.0 then
+              local wx2 = 0.60 + 0.30 * math.sin(chk_ai_time * 0.8 + s * 1.7)
+              local wz2 = 0.45 * math.cos(chk_ai_time * 0.6 + s * 2.3)
+              local wl = math.sqrt(wx2 * wx2 + wz2 * wz2)
+              if wl > 0.01 then wx2 = wx2 / wl wz2 = wz2 / wl end
+              mx = mx * 0.4 + wx2 * 0.7
+              mz = mz * 0.4 + wz2 * 0.7
+              local nl = math.sqrt(mx * mx + mz * mz)
+              if nl > 0.01 then mx = mx / nl mz = mz / nl end
+              dmag = 0.75
+            end
+          end
+        else
+          chk_linger_x[s] = ex
+          chk_linger_z[s] = ez
+          chk_linger_t[s] = 0
+        end
+        local sk = math.min(1, dt * 7)
+        if dmag < 0.08 or resting == 1 or pecking == 1 then sk = math.min(1, dt * 12) end
+        if panic_on == 1 or in_water == 1 then sk = math.min(1, dt * 15) end
+        chk_steer_x[s] = chk_steer_x[s] + (mx - chk_steer_x[s]) * sk
+        chk_steer_z[s] = chk_steer_z[s] + (mz - chk_steer_z[s]) * sk
+        local sxv = chk_steer_x[s]
+        local szv = chk_steer_z[s]
+        local sm = math.sqrt(sxv * sxv + szv * szv)
+        if sm > 1 then sxv = sxv / sm szv = szv / sm sm = 1 end
+        if sm < 0.05 and dmag < 0.05 then
+          sxv = 0
+          szv = 0
+          sm = 0
+          chk_steer_x[s] = 0
+          chk_steer_z[s] = 0
+        end
+        mx = sxv
+        mz = szv
+        mag = sm
 
         local sepx = 0
         local sepz = 0
@@ -636,6 +830,20 @@ function chicken_tick(dt)
             end
           end
         end
+        for oi = 1, 3 do
+          local o = sheep_slots[oi]
+          if entity.alive(o) == 1 then
+            local ddx = ex - entity.get(o, 0)
+            local ddz = ez - entity.get(o, 2)
+            local dd2 = ddx * ddx + ddz * ddz
+            if dd2 < 1.3225 and dd2 > 0.0001 then
+              local dd = math.sqrt(dd2)
+              local push = (1.15 - dd) / 1.15
+              sepx = sepx + ddx / dd * push * 0.6
+              sepz = sepz + ddz / dd * push * 0.6
+            end
+          end
+        end
         local sl = math.sqrt(sepx * sepx + sepz * sepz)
         if sl > 1.5 then
           sepx = sepx / sl * 1.5
@@ -656,7 +864,6 @@ function chicken_tick(dt)
             mz = nmz
           end
           moved = spd * mag
-          chk_hunger[s] = chk_clamp(chk_hunger[s] + (0.04 + sprint_cmd * 0.05) * dt, 0, 1)
 
           local blocked = entity.get(s, 7)
           local h_blocked = (blocked == 1 or blocked == 3 or blocked == 4 or blocked == 5 or blocked == 6 or blocked == 7)
@@ -721,18 +928,26 @@ function chicken_tick(dt)
           local vz = mz * spd + sepz * 2.2
           entity.gravity(s, 1)
           entity.velocity(s, vx, vy, vz)
-          if moved > 0.05 then
+          if moved > 0.12 then
             local tyaw = math.atan2(vx, vz)
-            chk_yaw[s] = chk_turn_toward(chk_yaw[s], tyaw, 360 * dt)
+            local trate = 190 * dt
+            if panic_on == 1 then trate = 230 * dt end
+            chk_yaw[s] = chk_turn_toward(chk_yaw[s], tyaw, trate)
           end
-          entity.yaw(s, chk_yaw[s])
+          local facing = chk_yaw[s]
+          if moved <= 0.12 and resting == 0 and pecking == 0 then
+            facing = chk_wrap_deg(facing + math.sin(chk_ai_time * 0.7 + s * 1.9) * 15)
+          end
+          entity.yaw(s, facing)
           chk_spd[s] = moved
         else
           chk_spd[s] = 0
           moved = 0
           if pecking == 1 then
-            if chk_hunger[s] > 0.02 then
-              chk_hunger[s] = chk_clamp(chk_hunger[s] - 0.10 * dt, 0, 1)
+            if chk_hunger[s] < animal_grass_cap() then
+              local hp = chk_hunger[s] + animal_grass_gain("chicken") * dt
+              if hp > animal_grass_cap() then hp = animal_grass_cap() end
+              chk_hunger[s] = hp
               if chk_peck_snd[s] <= 0 and d2 < 400 then
                 chk_peck_snd[s] = 0.55
                 chicken_peck_sound(s)
@@ -754,6 +969,7 @@ function chicken_tick(dt)
           entity.anim(s, 2, 1)
         else
           entity.anim(s, 0, 1)
+        end
         end
       end
     end
@@ -784,6 +1000,7 @@ function on_flock()
     spawn_flock()
   end
   pig_flock_tick()
+  sheep_flock_tick()
 end
 
 function hit_chicken(slot)

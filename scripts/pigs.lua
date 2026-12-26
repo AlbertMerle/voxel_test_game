@@ -1,7 +1,13 @@
 -- Pigs driven by Pinecone AI (.pcnn model slot 0). Every pig shares the one
 -- loaded 505,440-parameter model; each entity slot has its own recurrent state.
--- The 59 observations and 8 action channels match scripts/training/train_pig_ai.lua.
--- New obs 48..58 track water time, panic, player closeness, spacing and shore escape.
+-- The 59 observations (pig_brain.pcnn) and 8 action channels match
+-- scripts/training/train_pig_ai.lua.
+-- obs[1] is hunger/satiety 0..1 where 1 = FULL (100), 0 = starving; eating wild
+-- carrots raises it (+0.65), grazing tops up to 0.65, activity lowers it.
+-- Pigs enter a timed 1.1 s head-down eating state at an edible plant (scripts/
+-- plants.lua), play grass rustle sounds, then remove the plant and add hunger.
+-- Steering is smoothed and turn rate limited, with an anti-linger drift east,
+-- so pigs move naturally instead of spinning or staying in one spot.
 
 pig_hp = 0
 pig_flt = 0
@@ -37,10 +43,24 @@ pig_base_z = {}
 pig_sw_dx = 0
 pig_sw_dz = 0
 pig_sw_d = 24
+pig_eat_t = {}
+pig_eat_x = {}
+pig_eat_y = {}
+pig_eat_z = {}
+pig_eat_snd_t = {}
+pig_plant_x = {}
+pig_plant_y = {}
+pig_plant_z = {}
+pig_plant_pid = {}
+pig_steer_x = {}
+pig_steer_z = {}
+pig_linger_x = {}
+pig_linger_z = {}
+pig_linger_t = {}
 
 for s = 22, 25 do
   pig_ai_t[s] = 0
-  pig_hunger[s] = 0.25
+  pig_hunger[s] = 0.7
   pig_yaw[s] = 0
   pig_roll[s] = 0
   pig_roll_dir[s] = 1
@@ -63,6 +83,20 @@ for s = 22, 25 do
   pig_base_x[s] = 0
   pig_base_y[s] = 0
   pig_base_z[s] = 0
+  pig_eat_t[s] = 0
+  pig_eat_x[s] = 0
+  pig_eat_y[s] = 0
+  pig_eat_z[s] = 0
+  pig_eat_snd_t[s] = 0
+  pig_plant_x[s] = 0
+  pig_plant_y[s] = 0
+  pig_plant_z[s] = 0
+  pig_plant_pid[s] = 0
+  pig_steer_x[s] = 0
+  pig_steer_z[s] = 0
+  pig_linger_x[s] = 0
+  pig_linger_z[s] = 0
+  pig_linger_t[s] = 0
 end
 
 function pig_clamp(v, lo, hi)
@@ -104,10 +138,10 @@ function pig_scan_water_target(x, y, z, bx, by, bz, deep_here)
   local ldz = 0
   local ld = 0
   local r = 8
-  for tx = bx - r, bx + r do
-    for tz = bz - r, bz + r do
-      local top = voxel.top(tx, tz)
-      if top > 0 and top <= 116 then
+  for tx = bx - r, bx + r, 4 do
+    for tz = bz - r, bz + r, 4 do
+      local top = world_top_at(tx, tz)
+      if top > world_min_y and top <= world_max_y - 4 then
         local wy = top + 1
         if wy >= by - 4 and wy <= by + 4 then
           local id = voxel.get(tx, wy, tz)
@@ -165,10 +199,10 @@ function pig_ai_observe(s)
   local bx = math.floor(x)
   local by = math.floor(y + 0.1)
   local bz = math.floor(z)
-  if by < 1 then by = 1 elseif by > 117 then by = 117 end
+  if by < world_min_y + 1 then by = world_min_y + 1 elseif by > world_max_y - 3 then by = world_max_y - 3 end
   local cur_b = voxel.get(bx, by, bz)
   local above_b = voxel.get(bx, by + 1, bz)
-  local below_b = by > 1 and voxel.get(bx, by - 1, bz) or 1
+  local below_b = by > world_min_y and voxel.get(bx, by - 1, bz) or 1
   local in_water = 0
   if cur_b == 6 or above_b == 6 then in_water = 1 end
   local shallow_here = 0
@@ -192,8 +226,19 @@ function pig_ai_observe(s)
     pig_scan_water_target(x, y, z, bx, by, bz, deep_here)
   end
 
-  wild_carrot_find_near(x, y, z, 32)
-  local cn = wc_n
+  plant_find_near("pig", x, y, z, 32)
+  local cn = plant_n
+  if cn > 0 then
+    pig_plant_x[s] = plant_nx[1]
+    pig_plant_y[s] = plant_ny[1]
+    pig_plant_z[s] = plant_nz[1]
+    pig_plant_pid[s] = plant_npid[1]
+  else
+    pig_plant_x[s] = 0
+    pig_plant_y[s] = 0
+    pig_plant_z[s] = 0
+    pig_plant_pid[s] = PLANT_NONE
+  end
 
   local hcx = 0
   local hcz = 0
@@ -253,7 +298,7 @@ function pig_ai_observe(s)
   local night_close = 0
   if night == 1 and hc > 0 and nd < 5 then night_close = 1 end
   local near_carrot = 0
-  if cn > 0 and wc_nd[1] <= 2.56 then near_carrot = 1 end
+  if cn > 0 and plant_nd[1] <= 2.56 and pig_hunger[s] < 0.80 then near_carrot = 1 end
 
   local wt = pig_water_t[s]
   local panic = pig_clamp(pig_panic_t[s] / 5, 0, 1)
@@ -299,9 +344,9 @@ function pig_ai_observe(s)
   ai.observe(s, ch, deep_here) ch = ch + 1
   for k = 1, 4 do
     if k <= cn then
-      local dx = wc_nx[k] + 0.5 - x
-      local dz = wc_nz[k] + 0.5 - z
-      local d = math.sqrt(wc_nd[k])
+      local dx = plant_nx[k] + 0.5 - x
+      local dz = plant_nz[k] + 0.5 - z
+      local d = math.sqrt(plant_nd[k])
       ai.observe(s, ch, pig_clamp(dx / 24, -1, 1)) ch = ch + 1
       ai.observe(s, ch, pig_clamp(dz / 24, -1, 1)) ch = ch + 1
       ai.observe(s, ch, pig_clamp(d / 24, 0, 1)) ch = ch + 1
@@ -350,7 +395,7 @@ function pig_ai_observe(s)
   ai.observe(s, ch, night_close) ch = ch + 1
   ai.observe(s, ch, near_carrot) ch = ch + 1
   local ph = pig_ai_time * 55 + s * 137
-  local ph2 = pig_ai_time * 10 + s * 53
+  local ph2 = pig_ai_time * 0.35 + s * 53
   ai.observe(s, ch, math.sin(ph)) ch = ch + 1
   ai.observe(s, ch, math.cos(ph)) ch = ch + 1
   ai.observe(s, ch, math.sin(ph2)) ch = ch + 1
@@ -428,6 +473,14 @@ function raise_animal_panic(x, y, z)
       if dx * dx + dz * dz <= 144 then chk_panic_t[cs] = 5.5 end
     end
   end
+  for oi = 1, 3 do
+    local ss = sheep_slots[oi]
+    if entity.alive(ss) == 1 then
+      local dx = entity.get(ss, 0) - x
+      local dz = entity.get(ss, 2) - z
+      if dx * dx + dz * dz <= 144 then shp_panic_t[ss] = 5.5 end
+    end
+  end
 end
 
 function spawn_pig_sounder()
@@ -440,7 +493,6 @@ function spawn_pig_sounder()
   local pz = player.get(2)
   local cx = px - (px % 1) + dx
   local cz = pz - (pz % 1) + dz
-  if cx < 4 or cx > 85 or cz < 4 or cz > 85 then return end
   for cs = 13, 18 do
     if entity.alive(cs) == 1 then
       local ddx = entity.get(cs, 0) - cx
@@ -448,7 +500,7 @@ function spawn_pig_sounder()
       if ddx * ddx + ddz * ddz < 256 then return end
     end
   end
-  if voxel.get(cx, voxel.top(cx, cz), cz) ~= 2 then return end
+  if voxel.get(cx, world_top_at(cx, cz), cz) ~= 2 then return end
   local want = irand(2, 4)
   local made = 0
   local tries = 0
@@ -458,7 +510,7 @@ function spawn_pig_sounder()
   while made < want and tries < 16 and s <= 25 do
     local x = cx + irand(-3, 3)
     local z = cz + irand(-3, 3)
-    local top = voxel.top(x, z)
+    local top = world_top_at(x, z)
     if voxel.get(x, top, z) == 2 then
       local yaw = random.range(0, 360)
       entity.spawn(s, x + 0.5, top + 1, z + 0.5, 0.7, 0.85, 1.15, 1, 1, 0.98)
@@ -469,7 +521,7 @@ function spawn_pig_sounder()
       entity.anim(s, 1, 1)
       entity.hitbox(s, 0, 0, 0, 0.8, 0.85, 0.8)
       entity.roll(s, 0)
-      pig_hunger[s] = random.range(0.2, 0.34)
+      pig_hunger[s] = random.range(0.55, 0.85)
       pig_ai_t[s] = random.range(0.04, 0.14)
       pig_yaw[s] = yaw
       pig_roll[s] = 0
@@ -493,6 +545,20 @@ function spawn_pig_sounder()
       pig_base_x[s] = x + 0.5
       pig_base_y[s] = top + 1
       pig_base_z[s] = z + 0.5
+      pig_eat_t[s] = 0
+      pig_eat_x[s] = 0
+      pig_eat_y[s] = 0
+      pig_eat_z[s] = 0
+      pig_eat_snd_t[s] = 0
+      pig_plant_x[s] = 0
+      pig_plant_y[s] = 0
+      pig_plant_z[s] = 0
+      pig_plant_pid[s] = PLANT_NONE
+      pig_steer_x[s] = 0
+      pig_steer_z[s] = 0
+      pig_linger_x[s] = x + 0.5
+      pig_linger_z[s] = z + 0.5
+      pig_linger_t[s] = 0
       ai.model_reset(s)
       pig_ai_observe(s)
       ai.infer(s, 0)
@@ -598,16 +664,16 @@ function pig_tick(dt)
       local ex = entity.get(s, 0)
       local ey = entity.get(s, 1)
       local ez = entity.get(s, 2)
-      if ey < -20 then
+      if ey < world_min_y - 20 then
         entity.remove(s)
       else
         local bx = math.floor(ex)
         local by = math.floor(ey + 0.1)
         local bz = math.floor(ez)
-        if by < 1 then by = 1 elseif by > 117 then by = 117 end
+        if by < world_min_y + 1 then by = world_min_y + 1 elseif by > world_max_y - 3 then by = world_max_y - 3 end
         local cur_b = voxel.get(bx, by, bz)
         local above_b = voxel.get(bx, by + 1, bz)
-        local below_b = by > 1 and voxel.get(bx, by - 1, bz) or 1
+        local below_b = by > world_min_y and voxel.get(bx, by - 1, bz) or 1
         local in_water = 0
         if cur_b == 6 or above_b == 6 then in_water = 1 end
         local shallow_here = 0
@@ -672,6 +738,75 @@ function pig_tick(dt)
         local pdh = math.sqrt(dx * dx + dz * dz)
         local player_near = 0
         if pdh < 2.9 then player_near = 1 end
+
+        -- Plant eating state: bend head down and bob (graze clip 0, 1.1 s),
+        -- play grass rustle sounds, then remove the plant and restore hunger.
+        local eating_hold = 0
+        if pig_eat_t[s] > 0 then
+          eating_hold = 1
+          if panic_on == 1 or player_near == 1 or in_water == 1 then
+            pig_eat_t[s] = 0
+            entity.anim_speed(s, 1)
+            entity.anim(s, 1, 1)
+          else
+            pig_eat_t[s] = pig_eat_t[s] - dt
+            pig_eat_snd_t[s] = pig_eat_snd_t[s] - dt
+            if pig_eat_snd_t[s] <= 0 then
+              pig_eat_snd_t[s] = 0.45
+              animal_eat_sound(ex, ey, ez)
+            end
+            pig_spd[s] = 0
+            pig_rolling[s] = 0
+            pig_sleeping[s] = 0
+            pig_steer_x[s] = 0
+            pig_steer_z[s] = 0
+            entity.gravity(s, 1)
+            entity.velocity(s, 0, 0, 0)
+            entity.yaw(s, pig_yaw[s])
+            entity.anim_speed(s, 1)
+            entity.anim(s, 0, 0)
+            if pig_eat_t[s] <= 0 then
+              local epid = plant_eat_at(pig_eat_x[s], pig_eat_y[s], pig_eat_z[s])
+              if epid ~= PLANT_NONE then
+                plant_eat_pig = plant_eat_pig + 1
+                pig_hunger[s] = pig_clamp(pig_hunger[s] + plant_gain("pig", epid), 0, 1)
+                if random.range(0, 1) < 0.35 then pig_oink(s) end
+              end
+              pig_eat_t[s] = 0
+              entity.anim_speed(s, 1)
+              entity.anim(s, 1, 1)
+            end
+          end
+        elseif panic_on == 0 and player_near == 0 and in_water == 0 and grounded == 1 and eat_cmd > 0.15 and pig_plant_pid[s] ~= PLANT_NONE then
+          local epx = pig_plant_x[s] + 0.5 - ex
+          local epz = pig_plant_z[s] + 0.5 - ez
+          if epx * epx + epz * epz <= 2.56 then
+            eating_hold = 1
+            pig_eat_t[s] = plant_eat_duration("pig")
+            pig_eat_x[s] = pig_plant_x[s]
+            pig_eat_y[s] = pig_plant_y[s]
+            pig_eat_z[s] = pig_plant_z[s]
+            pig_eat_snd_t[s] = 0.45
+            pig_yaw[s] = math.atan2(epx, epz)
+            pig_steer_x[s] = 0
+            pig_steer_z[s] = 0
+            pig_spd[s] = 0
+            pig_rolling[s] = 0
+            pig_sleeping[s] = 0
+            pig_linger_x[s] = ex
+            pig_linger_z[s] = ez
+            pig_linger_t[s] = 0
+            entity.gravity(s, 1)
+            entity.velocity(s, 0, 0, 0)
+            entity.yaw(s, pig_yaw[s])
+            entity.anim_speed(s, 1)
+            entity.anim(s, 1, 1)
+            entity.anim(s, 0, 0)
+            animal_eat_sound(ex, ey, ez)
+          end
+        end
+
+        if eating_hold == 0 then
         local sleeping = 0
         if in_water == 0 and panic_on == 0 and player_near == 0 then
           if sleep_cmd > 0.30 then sleeping = 1
@@ -724,9 +859,61 @@ function pig_tick(dt)
           end
         end
 
-        local burn = 0.025
-        if sleeping == 0 and rolling == 0 then burn = burn + sprint * 0.02 end
-        pig_hunger[s] = pig_clamp(pig_hunger[s] + burn * tod_delta, 0, 1)
+        -- Natural steering: smooth the AI's desired direction and limit turn
+        -- rate so animals turn gradually instead of spinning in place.
+        local dmag = math.sqrt(mx * mx + mz * mz)
+        if dmag > 1 then mx = mx / dmag mz = mz / dmag dmag = 1 end
+        -- Anti-linger safety: awake animals that stay in one small area start
+        -- drifting toward fresh ground (biased east/+X where food lies).
+        if sleeping == 0 and rolling == 0 and panic_on == 0 and in_water == 0 and grounded == 1 then
+          local ldx = ex - pig_linger_x[s]
+          local ldz = ez - pig_linger_z[s]
+          if ldx * ldx + ldz * ldz > 4.84 then
+            pig_linger_x[s] = ex
+            pig_linger_z[s] = ez
+            pig_linger_t[s] = 0
+          else
+            pig_linger_t[s] = pig_linger_t[s] + dt
+            if pig_linger_t[s] > 5.0 then
+              local wx2 = 0.60 + 0.30 * math.sin(pig_ai_time * 0.8 + s * 1.7)
+              local wz2 = 0.45 * math.cos(pig_ai_time * 0.6 + s * 2.3)
+              local wl = math.sqrt(wx2 * wx2 + wz2 * wz2)
+              if wl > 0.01 then wx2 = wx2 / wl wz2 = wz2 / wl end
+              mx = mx * 0.4 + wx2 * 0.7
+              mz = mz * 0.4 + wz2 * 0.7
+              local nl = math.sqrt(mx * mx + mz * mz)
+              if nl > 0.01 then mx = mx / nl mz = mz / nl end
+              dmag = 0.75
+            end
+          end
+        else
+          pig_linger_x[s] = ex
+          pig_linger_z[s] = ez
+          pig_linger_t[s] = 0
+        end
+        local sk = math.min(1, dt * 7)
+        if dmag < 0.08 or sleeping == 1 or rolling == 1 then sk = math.min(1, dt * 12) end
+        if panic_on == 1 or in_water == 1 then sk = math.min(1, dt * 15) end
+        pig_steer_x[s] = pig_steer_x[s] + (mx - pig_steer_x[s]) * sk
+        pig_steer_z[s] = pig_steer_z[s] + (mz - pig_steer_z[s]) * sk
+        local sxv = pig_steer_x[s]
+        local szv = pig_steer_z[s]
+        local sm = math.sqrt(sxv * sxv + szv * szv)
+        if sm > 1 then sxv = sxv / sm szv = szv / sm sm = 1 end
+        if sm < 0.05 and dmag < 0.05 then
+          sxv = 0
+          szv = 0
+          sm = 0
+          pig_steer_x[s] = 0
+          pig_steer_z[s] = 0
+        end
+        mx = sxv
+        mz = szv
+        mag = sm
+
+        local drain = animal_hunger_drain("pig") + sprint * animal_sprint_drain("pig")
+        if sleeping == 1 then drain = drain * 0.4 end
+        pig_hunger[s] = pig_clamp(pig_hunger[s] - drain * dt, 0, 1)
 
         local posed = pig_apply_pose(s, ex, ey, ez, sleeping, rolling, dt, shallow_here)
         pig_rolling[s] = rolling
@@ -743,10 +930,10 @@ function pig_tick(dt)
             bx = math.floor(ex)
             by = math.floor(ey + 0.1)
             bz = math.floor(ez)
-            if by < 1 then by = 1 elseif by > 117 then by = 117 end
+            if by < world_min_y + 1 then by = world_min_y + 1 elseif by > world_max_y - 3 then by = world_max_y - 3 end
             cur_b = voxel.get(bx, by, bz)
             above_b = voxel.get(bx, by + 1, bz)
-            below_b = by > 1 and voxel.get(bx, by - 1, bz) or 1
+            below_b = by > world_min_y and voxel.get(bx, by - 1, bz) or 1
             in_water = 0
             if cur_b == 6 or above_b == 6 then in_water = 1 end
             shallow_here = 0
@@ -773,16 +960,10 @@ function pig_tick(dt)
             end
             local moved = spd * mag
 
-            if sleeping == 0 and rolling == 0 and eat_cmd > 0.15 and wc_n > 0 and wc_nd[1] <= 2.56 then
-              local id = wild_carrot_eat(wc_nx[1], wc_ny[1], wc_nz[1])
-              if id ~= 0 then
-                pig_hunger[s] = pig_clamp(pig_hunger[s] - 0.65, 0, 1)
-                wc_n = 0
-                if random.range(0, 1) < 0.35 then pig_oink(s) end
-              end
-            end
-            if sleeping == 0 and rolling == 0 and graze_cmd > 0.15 and in_water == 0 and grounded == 1 and moved < 0.5 and pig_hunger[s] > 0.02 and below_b == 2 then
-              pig_hunger[s] = pig_clamp(pig_hunger[s] - 0.01 * tod_delta, 0, 1)
+            if sleeping == 0 and rolling == 0 and graze_cmd > 0.15 and in_water == 0 and grounded == 1 and moved < 0.5 and pig_hunger[s] < animal_grass_cap() and below_b == 2 then
+              local hp = pig_hunger[s] + animal_grass_gain("pig") * dt
+              if hp > animal_grass_cap() then hp = animal_grass_cap() end
+              pig_hunger[s] = hp
             end
 
             local blocked = entity.get(s, 7)
@@ -869,6 +1050,20 @@ function pig_tick(dt)
                 end
               end
             end
+            for oi = 1, 3 do
+              local o = sheep_slots[oi]
+              if entity.alive(o) == 1 then
+                local ddx = ex - entity.get(o, 0)
+                local ddz = ez - entity.get(o, 2)
+                local dd2 = ddx * ddx + ddz * ddz
+                if dd2 < 1.3225 and dd2 > 0.0001 then
+                  local dd = math.sqrt(dd2)
+                  local push = (1.15 - dd) / 1.15
+                  sepx = sepx + ddx / dd * push * 0.8
+                  sepz = sepz + ddz / dd * push * 0.8
+                end
+              end
+            end
             local sl = math.sqrt(sepx * sepx + sepz * sepz)
             if sl > 1.5 then
               sepx = sepx / sl * 1.5
@@ -878,11 +1073,17 @@ function pig_tick(dt)
             local vz2 = mz * spd + sepz * 2.4
             entity.gravity(s, 1)
             entity.velocity(s, vx2, vy, vz2)
-            if moved > 0.05 then
+            if moved > 0.12 then
               local tyaw = math.atan2(vx2, vz2)
-              pig_yaw[s] = pig_turn_toward(pig_yaw[s], tyaw, 320 * dt)
+              local trate = 150 * dt
+              if panic_on == 1 then trate = 220 * dt end
+              pig_yaw[s] = pig_turn_toward(pig_yaw[s], tyaw, trate)
             end
-            entity.yaw(s, pig_yaw[s])
+            local facing = pig_yaw[s]
+            if moved <= 0.12 and sleeping == 0 and rolling == 0 then
+              facing = pig_wrap_deg(facing + math.sin(pig_ai_time * 0.7 + s * 1.9) * 16)
+            end
+            entity.yaw(s, facing)
             pig_spd[s] = moved
 
             if in_water == 1 or (grounded == 0 and vy < -1.0) then
@@ -899,6 +1100,7 @@ function pig_tick(dt)
             entity.velocity(s, 0, 0, 0)
             entity.anim(s, 1, 1)
           end
+        end
         end
       end
     end

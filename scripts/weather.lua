@@ -135,11 +135,14 @@ function weather_apply(r)
     light.ambient(0.75 - 0.05 * r, 0.12, 0.08 - 0.02 * r)
     light.palette(0, 0.52 - 0.18 * r, 0.72 - 0.27 * r, 0.95 - 0.35 * r)
     if r > 0.05 then
+        -- One short eclipse at a time while rain lasts. The sky holds only 8
+        -- active events; retriggering it every tick or for an hour overflowed
+        -- the list and stopped the game with "sky event capacity exhausted".
         if weather_eclipse_t <= 0 then
-            weather_eclipse_t = 60
-            sky.eclipse(3600, 0.25 * r)
+            weather_eclipse_t = 4.0
+            sky.eclipse(4.0, 0.25 * r)
         end
-    else
+    elseif weather_eclipse_t > 0 then
         weather_eclipse_t = 0
         sky.eclipse(0.01, 0)
     end
@@ -147,11 +150,6 @@ end
 
 function weather_update(dt)
     local tod = var.get("tod")
-    local want_skybox = (tod >= 5.0 and tod <= 19.0) and -2 or -1
-    if weather_skybox_mode ~= want_skybox then
-        weather_skybox_mode = want_skybox
-        sky.skybox(want_skybox)
-    end
     local is_host = mp_world_host()
 
     if is_host then
@@ -245,8 +243,10 @@ function weather_update(dt)
     end
 
     weather_sync_t = weather_sync_t + dt
-    if weather_eclipse_t > 0 then weather_eclipse_t = weather_eclipse_t - dt end
-    if changed then weather_eclipse_t = 0 end
+    if weather_eclipse_t > 0 then
+        weather_eclipse_t = weather_eclipse_t - dt
+        if weather_eclipse_t < 0 then weather_eclipse_t = 0 end
+    end
     if changed or weather_sync_t >= 0.25 then
         weather_sync_t = 0
         weather_apply(weather_rain)

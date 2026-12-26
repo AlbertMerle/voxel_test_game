@@ -2,16 +2,21 @@ api_version(2)
 set_mode("voxel")
 use_multiplayer()
 use_voice_chat()
+import_script("custom_terrain.lua")
+import_script("biomes.lua")
+import_script("pine_trees.lua")
+import_script("pine_biome.lua")
 import_script("main_menu.lua")
-import_script("multiplayer_menu.lua")
 import_script("inventory_pixels.lua")
 import_script("inventory_ui.lua")
 import_script("chat_ui.lua")
 import_script("blocks.lua")
 import_script("names.lua")
+import_script("plants.lua")
 import_script("game_audio.lua")
 import_script("chickens.lua")
 import_script("pigs.lua")
+import_script("sheep.lua")
 import_script("caves.lua")
 import_script("weather.lua")
 import_script("desert.lua")
@@ -40,8 +45,10 @@ import_model(19,"models/chest.glb")
 import_model(20,"models/wild_carrot_sprout.glb")
 import_model(21,"models/wild_carrot.glb")
 import_model(22,"models/wild_carrot_item.glb")
+import_model(23,"models/sheep.glb")
 import_ai_model(0,"models/pig_brain.pcnn")
 import_ai_model(1,"models/chicken_brain.pcnn")
+import_ai_model(2,"models/sheep_brain.pcnn")
 import_texture(0,"textures/block_stone.png")
 import_texture(1,"textures/block_dirt.png")
 import_texture(2,"textures/block_sand.png")
@@ -59,6 +66,7 @@ import_texture(13,"textures/block_crafting_table_side.png")
 import_texture(14,"textures/icon_bars.png")
 import_texture(15,"textures/menu_panorama.png")
 import_shader(0,"clouds/blocky.glsl")
+import_shader(1,"shaders/sun_rays.glsl")
 import_audio(0,"sounds/step_grass.wav","effect")
 import_audio(1,"sounds/step_stone.wav","effect")
 import_audio(2,"sounds/step_wood.wav","effect")
@@ -92,24 +100,35 @@ import_audio(29,"sounds/wind_howl.wav","ambience")
 import_audio(30,"sounds/night_crickets.wav","ambience")
 import_audio(31,"sounds/day_birds.wav","ambience")
 world_blocks = 90
+world_min_y = 0
+world_max_y = 119
 u = 1
 tu = 1
 iu = 1
 itu = 1
+pu = 1
+gscale_ready = false
 function fit_ui(w,h)
 local k = math.min(w / 680, h / 380)
 if k < 0.75 then k = 0.75 end
 if k > 3.5 then k = 3.5 end
-tu = k
-iu = k
-itu = k
-return k
+pu = k
+local gs = 1.0
+if gscale_ready then gs = var.get("gscale") end
+if gs == nil or gs < 0.5 or gs > 1.5 then gs = 1.0 end
+local sk = k * gs
+if sk < 0.35 then sk = 0.35 end
+if sk > 4.0 then sk = 4.0 end
+tu = sk
+iu = sk
+itu = sk
+return sk
 end
 function relayout()
 gui.place("offhand","bottom",-203*u,10*u) gui.size("offhand",48*u,48*u)
 gui.place("health_bar","bottom",253*u,10*u) gui.size("health_bar",160*u,16*u)
-gui.place("ch_h","center",0*u,0*u) gui.size("ch_h",14*u,2*u)
-gui.place("ch_v","center",0*u,0*u) gui.size("ch_v",2*u,14*u)
+gui.place("ch_h","center",0,0) gui.size("ch_h",14*pu,2*pu)
+gui.place("ch_v","center",0,0) gui.size("ch_v",2*pu,14*pu)
 gui.place("hs1","bottom",-135*u,10*u) gui.size("hs1",48*u,48*u)
 gui.place("hi1","bottom",-135*u,18*u) gui.size("hi1",32*u,32*u)
 gui.place("hc1","bottom",-131*u,14*u)
@@ -134,7 +153,6 @@ gui.place("inv_sidebar","center",-222*iu,0*iu) gui.size("inv_sidebar",116*iu,320
 gui.place("tab_inventory","center",-222*iu,70*iu) gui.size("tab_inventory",100*iu,34*iu)
 gui.place("inv_title","center",-222*iu,70*iu)
 gui.place("tab_crafting","center",-222*iu,26*iu) gui.size("tab_crafting",100*iu,34*iu)
-gui.place("tab_settings","center",-222*iu,-18*iu) gui.size("tab_settings",100*iu,34*iu)
 gui.place("inv_crafting","center",-222*iu,26*iu)
 gui.place("inv_cursor_h","bottom_left",0*u,0*u) gui.size("inv_cursor_h",11*u,3*u)
 gui.place("inv_cursor_v","bottom_left",0*u,0*u) gui.size("inv_cursor_v",3*u,11*u)
@@ -212,28 +230,16 @@ gui.place("fb_f4","center",148*iu,-28*iu) gui.size("fb_f4",52*iu,52*iu)
 gui.place("ff4","center",148*iu,-28*iu) gui.size("ff4",36*iu,36*iu)
 gui.place("furn_heat_l","center",22*iu,-24*iu)
 gui.place("furn_heat","center",106*iu,-20*iu) gui.size("furn_heat",136*iu,12*iu)
-gui.place("fov_bar","center",58*iu,76*iu) gui.size("fov_bar",240*iu,16*iu)
-gui.place("fov_slider","center",58*iu,76*iu) gui.size("fov_slider",240*iu,24*iu)
-gui.place("lmin_bar","center",58*iu,24*iu) gui.size("lmin_bar",240*iu,16*iu)
-gui.place("lmin_slider","center",58*iu,24*iu) gui.size("lmin_slider",240*iu,24*iu)
-gui.place("lmax_bar","center",58*iu,-28*iu) gui.size("lmax_bar",240*iu,16*iu)
-gui.place("lmax_slider","center",58*iu,-28*iu) gui.size("lmax_slider",240*iu,24*iu)
 gui.text_scale("offhand_c",tu) gui.text_scale("hold_c",tu)
 gui.text_scale("inv_title",tu) gui.text_scale("inv_crafting",tu)
-gui.text_scale("settings_label",tu) gui.text_scale("leave_save_label",tu)
+gui.text_scale("leave_save_label",tu)
 gui.text_scale("craft_title",tu) gui.text_scale("craft_hint",tu) gui.text_scale("craft_empty",tu)
 gui.text_scale("furn_title",tu) gui.text_scale("furn_hint",tu)
 gui.text_scale("fc_ore",tu) gui.text_scale("fc_out",tu) gui.text_scale("furn_heat_l",tu)
 gui.text_scale("hc1",tu) gui.text_scale("hc2",tu) gui.text_scale("hc3",tu)
 gui.text_scale("hc4",tu) gui.text_scale("hc5",tu) gui.text_scale("hc6",tu)
-gui.place("pause_dim","center",0,0) gui.size("pause_dim",screen.width() + 4,screen.height() + 4)
-gui.place("pause_box","center",0,0) gui.size("pause_box",300*iu,250*iu)
-gui.place("pause_title","center",ctx(0,10) - 5*tu,86*iu) gui.text_scale("pause_title",tu*1.5)
-gui.place("pause_status","center",ctx(0,14),52*iu) gui.text_scale("pause_status",tu)
-gui.place("pause_resume","center",0,22*iu) gui.size("pause_resume",220*iu,32*iu) gui.text_scale("pause_resume",tu)
-gui.place("pause_save","center",0,-18*iu) gui.size("pause_save",220*iu,32*iu) gui.text_scale("pause_save",tu)
-gui.place("pause_menu_btn","center",0,-58*iu) gui.size("pause_menu_btn",220*iu,32*iu) gui.text_scale("pause_menu_btn",tu)
-gui.place("pause_exit_btn","center",0,-98*iu) gui.size("pause_exit_btn",220*iu,32*iu) gui.text_scale("pause_exit_btn",tu)
+relayout_pause()
+if world_loading == 1 then relayout_world_loading() end
 gui.text_scale("ic7",tu) gui.text_scale("ic8",tu) gui.text_scale("ic9",tu)
 gui.text_scale("ic10",tu) gui.text_scale("ic11",tu) gui.text_scale("ic12",tu)
 gui.text_scale("ic13",tu) gui.text_scale("ic14",tu) gui.text_scale("ic15",tu)
@@ -243,34 +249,219 @@ ra()
 chat_relayout()
 chest_relayout()
 end
+function sync_sun_shader()
+local fov_rad = (var.get("fov") or 82) * 0.5 * 0.0174532925
+local tan_hf = math.sin(fov_rad) / math.cos(fov_rad)
+local r = weather_rain or 0
+local vis = 1.0 - 0.85 * r
+if vis < 0.0 then vis = 0.0 end
+camera.shader_param(0, tan_hf)
+camera.shader_param(1, vis)
+end
 function sync_terrain_lod()
 local sh=screen.height()
-local tier=3
-if sh<360 then tier=1 elseif sh<520 then tier=2 end
+local tier=4
+if sh<360 then tier=1 elseif sh<420 then tier=2 elseif sh<760 then tier=3 end
 if menu_ui.lod_tier==tier then return end
 menu_ui.lod_tier=tier
 config.set("particles.max",24)
 config.set("lights.max",2)
 config.set("lod.far_ring",1)
-config.set("lod.governor",1)
+config.set("lod.governor",0)
 config.set("lod.shrink_above",0.80)
 config.set("lod.grow_below",0.68)
 config.set("lod.grow_hold",3.0)
+sky3d.enable(1)
 if tier==1 then
-world.render_distance(4,1)
-config.set("fog.start",48) config.set("fog.end",128)
+config.set("lod.far_ring",1)
+world.render_distance(2,3)
+config.set("fog.start",80) config.set("fog.end",460)
+sky3d.terrain(1,0,580,12)
+sky3d.fog(80,460)
 elseif tier==2 then
+config.set("lod.far_ring",1)
+world.render_distance(2,3)
+config.set("fog.start",96) config.set("fog.end",560)
+sky3d.terrain(1,0,700,12)
+sky3d.fog(96,560)
+elseif tier==3 then
+config.set("lod.far_ring",2)
+config.set("lod.governor",0)
 world.render_distance(4,2)
-config.set("fog.start",60) config.set("fog.end",168)
+config.set("fog.start",180) config.set("fog.end",1600)
+sky3d.terrain(1,0,2200,20)
+sky3d.fog(180,1800)
 else
+config.set("lod.far_ring",2)
+config.set("lod.governor",0)
 world.render_distance(4,2)
-config.set("fog.start",60) config.set("fog.end",168)
+config.set("fog.start",220) config.set("fog.end",2000)
+sky3d.terrain(1,0,2800,24)
+sky3d.fog(220,2200)
+end
+end
+function fmt_two_dec(v)
+local n = math.floor(v * 100 + 0.5)
+local whole = math.floor(n / 100)
+local frac = n - whole * 100
+if frac < 10 then return whole .. ".0" .. frac end
+return whole .. "." .. frac
+end
+function refresh_pause_settings_labels()
+local k = pu or 1
+local ts = math.max(1.0, k)
+local gs = var.get("gscale")
+if gs == nil or gs < 0.5 then gs = 1.0 end
+local t1 = "GUI Scale: " .. fmt_two_dec(gs) .. "x"
+gui.say("pause_gscale_lbl",t1)
+gui.place("pause_gscale_lbl","center",-#t1 * 3 * ts,82*k)
+gui.text_scale("pause_gscale_lbl",ts)
+local t2 = "Field of View: " .. math.floor(var.get("fov") + 0.5)
+gui.say("pause_fov_lbl",t2)
+gui.place("pause_fov_lbl","center",-#t2 * 3 * ts,40*k)
+gui.text_scale("pause_fov_lbl",ts)
+local t3 = "Min Light: " .. fmt_two_dec(var.get("lmin"))
+gui.say("pause_lmin_lbl",t3)
+gui.place("pause_lmin_lbl","center",-#t3 * 3 * ts,-2*k)
+gui.text_scale("pause_lmin_lbl",ts)
+local t4 = "Max Light: " .. fmt_two_dec(var.get("lmax"))
+gui.say("pause_lmax_lbl",t4)
+gui.place("pause_lmax_lbl","center",-#t4 * 3 * ts,-44*k)
+gui.text_scale("pause_lmax_lbl",ts)
+end
+function relayout_pause()
+local k = pu or 1
+local ts = math.max(1.0, k)
+local tts = math.max(1.5, k*1.5)
+gui.place("pause_dim","center",0,0) gui.size("pause_dim",screen.width() + 4,screen.height() + 4)
+if pause_settings_open then
+gui.place("pause_box","center",0,0) gui.size("pause_box",330*k,260*k)
+local title = "Settings"
+gui.say("pause_title",title)
+gui.place("pause_title","center",-#title * 3 * tts,106*k) gui.text_scale("pause_title",tts)
+refresh_pause_settings_labels()
+gui.place("gscale_bar","center",0,64*k) gui.size("gscale_bar",240*k,12*k)
+gui.place("gscale_slider","center",0,64*k) gui.size("gscale_slider",240*k,20*k)
+gui.place("fov_bar","center",0,22*k) gui.size("fov_bar",240*k,12*k)
+gui.place("fov_slider","center",0,22*k) gui.size("fov_slider",240*k,20*k)
+gui.place("lmin_bar","center",0,-20*k) gui.size("lmin_bar",240*k,12*k)
+gui.place("lmin_slider","center",0,-20*k) gui.size("lmin_slider",240*k,20*k)
+gui.place("lmax_bar","center",0,-62*k) gui.size("lmax_bar",240*k,12*k)
+gui.place("lmax_slider","center",0,-62*k) gui.size("lmax_slider",240*k,20*k)
+gui.place("pause_settings_back","center",0,-102*k) gui.size("pause_settings_back",200*k,28*k) gui.text_scale("pause_settings_back",ts)
+else
+gui.place("pause_box","center",0,0) gui.size("pause_box",300*k,210*k)
+local title = "Voxel Game"
+gui.say("pause_title",title)
+gui.place("pause_title","center",-#title * 3 * tts,64*k) gui.text_scale("pause_title",tts)
+gui.place("pause_resume","center",0,14*k) gui.size("pause_resume",220*k,34*k) gui.text_scale("pause_resume",ts)
+gui.place("pause_settings_btn","center",0,-28*k) gui.size("pause_settings_btn",220*k,34*k) gui.text_scale("pause_settings_btn",ts)
+gui.place("pause_exit_btn","center",0,-70*k) gui.size("pause_exit_btn",220*k,34*k) gui.text_scale("pause_exit_btn",ts)
+end
+end
+function relayout_world_loading()
+local w = screen.width()
+local h = screen.height()
+local k = math.max(0.5, math.min(1.4, math.min(w / 640, h / 460)))
+local ts = 1.8 * k
+local ss = 0.95 * k
+local sub = wload_sub_txt or "Building terrain..."
+gui.place("wload_bg","center",0,0) gui.size("wload_bg",w + 4,h + 4)
+gui.place("wload_card_b","center",0,0) gui.size("wload_card_b",348*k,152*k)
+gui.place("wload_card","center",0,0) gui.size("wload_card",340*k,144*k)
+gui.place("wload_title","center",-#"Loading World" * 3 * ts,34*k) gui.text_scale("wload_title",ts)
+gui.place("wload_sub","center",-#sub * 3 * ss,2*k) gui.text_scale("wload_sub",ss)
+gui.place("wload_bar_bg","center",0,-32*k) gui.size("wload_bar_bg",268*k,20*k)
+gui.place("wload_bar","center",0,-32*k) gui.size("wload_bar",260*k,14*k)
+end
+function set_world_loading_alpha(a)
+if a < 0 then a = 0 elseif a > 1 then a = 1 end
+gui.color("wload_bg",0.07,0.09,0.08,a)
+gui.color("wload_card_b",0.55,0.49,0.38,a)
+gui.color("wload_card",0.11,0.13,0.11,0.98 * a)
+gui.color("wload_title",0.98,0.92,0.72,a)
+gui.color("wload_sub",0.84,0.88,0.78,a)
+gui.color("wload_bar_bg",0.06,0.07,0.06,a)
+gui.color("wload_bar",0.42,0.68,0.44,a)
+end
+function show_world_loading(on)
+gui.show("wload_bg",on)
+gui.show("wload_card_b",on)
+gui.show("wload_card",on)
+gui.show("wload_title",on)
+gui.show("wload_sub",on)
+gui.show("wload_bar_bg",on)
+gui.show("wload_bar",on)
+if on == 1 then
+set_world_loading_alpha(1)
+relayout_world_loading()
+end
+end
+function world_load_begin()
+var.new("wload_p",0,0,100)
+var.set("wload_p",0)
+world_loading = 1
+world_load_t = 0
+world_load_fade = 0
+world_load_dur = 2.0
+wload_sub_txt = "Building terrain..."
+gui.say("wload_flag","1")
+gui.say("wload_sub",wload_sub_txt)
+show_world_loading(1)
+player.freeze(1)
+end
+function update_world_loading(dt)
+if gui.value("wload_flag") == "1" and (world_loading or 0) == 0 then
+world_loading = 1
+world_load_t = world_load_t or 0
+world_load_fade = 0
+world_load_dur = 2.0
+if wload_sub_txt == nil then wload_sub_txt = "Building terrain..." end
+gui.say("wload_sub",wload_sub_txt)
+show_world_loading(1)
+player.freeze(1)
+end
+if (world_loading or 0) ~= 1 then return 0 end
+if (world_load_fade or 0) == 0 then
+player.freeze(1)
+world_load_t = (world_load_t or 0) + dt
+local frac = world_load_t / (world_load_dur or 2.0)
+if frac > 1 then frac = 1 end
+var.set("wload_p", math.floor(frac * 100 + 0.5))
+local msg = "Finalizing world..."
+if frac < 0.35 then msg = "Building terrain..."
+elseif frac < 0.75 then msg = "Streaming chunks & horizon..." end
+if msg ~= wload_sub_txt then
+wload_sub_txt = msg
+gui.say("wload_sub",wload_sub_txt)
+relayout_world_loading()
+end
+if frac >= 1 then
+world_load_fade = 0.001
+end
+return 1
+else
+world_load_fade = world_load_fade + dt
+local a = 1.0 - (world_load_fade / 0.35)
+if a <= 0 then
+gui.say("wload_flag","0")
+world_loading = 0
+world_load_fade = 0
+show_world_loading(0)
+if not pause_open and not (mp and mp.disconnected) then player.freeze(0) end
+return 0
+else
+player.freeze(1)
+set_world_loading_alpha(a)
+return 0
+end
 end
 end
 function sync_ui()
 local pi=iu
+local pp=pu
 local nu=fit_ui(screen.width(),screen.height())
-if nu~=u or iu~=pi then u=nu relayout() end
+if nu~=u or iu~=pi or pu~=pp then u=nu relayout() end
 sync_terrain_lod()
 end
 function open_crafting_table()
@@ -294,7 +485,7 @@ local z = player.get(2)
 local bx = x - (x % 1)
 local by = y - (y % 1)
 local bz = z - (z % 1)
-if by < 72 then return 1 end
+if by < tt_sea + 6 then return 1 end
 if voxel.get(bx,by,bz) == 6 or voxel.get(bx,by - 1,bz) == 6 then return 1 end
 if voxel.get(bx + 1,by,bz) == 6 or voxel.get(bx - 1,by,bz) == 6 then return 1 end
 if voxel.get(bx,by,bz + 1) == 6 or voxel.get(bx,by,bz - 1) == 6 then return 1 end
@@ -335,6 +526,18 @@ block.mining(6,-1,0,0,0)
 for level = 1,7 do
 block.state(6,level,55,113,190,-1)
 end
+block.define(8,238,244,250,3)
+block.mining(8,0.2,3,0,1)
+block.define(17,92,58,36,3)
+block.mining(17,2,2,0,1)
+block.texture(17,0,3)
+block.texture(17,1,11)
+block.texture(17,2,11)
+block.define(18,40,98,64,1)
+block.mining(18,0.2,0,0,1)
+block.texture(18,0,4)
+block.define(19,238,244,250,8)
+block.mining(19,0.05,3,0,1)
 block.texture(1,0,0)
 block.texture(2,0,1)
 block.texture(2,1,5)
@@ -376,8 +579,9 @@ world.palette(5,5)
 world.palette(6,6)
 world.palette(10,10)
 world.palette(11,11)
-world.sea_level(66)
+world.sea_level(60)
 gen.trees(1)
+gen.caves(30,16,8,90,1)
 gen.biome_size(120)
 gen.tree_density(18,"forest")
 gen.tree_density(18,"rainforest")
@@ -388,13 +592,66 @@ gen.tree_density(0,"desert")
 gen.ore(20,0,5,40,14,6)
 gen.ore(21,0,8,62,20,8)
 end
+local pine_world = (menu_ui.terrain_type == 2)
+local custom_world = (menu_ui.terrain_type == 1 and menu_ui.terrain_cfg ~= nil)
+if pine_world then
+ world.bounds(0, 450)
+ world_min_y = 0
+ world_max_y = 450
+ tt_gen_active = true
+ tt_pine_active = true
+ world.palette(8, 8)
+elseif custom_world then
+ world.bounds(tt_world_min, tt_world_max)
+ world_min_y = tt_world_min
+ world_max_y = tt_world_max
+ tt_gen_active = true
+ tt_pine_active = false
+ -- The engine paints custom surfaces as snow above sea + 32. A tall world would be all snow
+ -- (no grass, animals, plants or wood), so tall custom worlds keep grass highlands instead.
+ local ty = menu_ui.terrain_cfg.top_y
+ if type(ty) == "number" and ty > 140 then
+  world.palette(8, 2)
+ else
+  world.palette(8, 8)
+ end
+else
+ world.bounds(0, 119)
+ world_min_y = 0
+ world_max_y = 119
+ tt_gen_active = false
+ tt_pine_active = false
+ world.palette(8, 8)
+end
+-- Custom terrain's Min Height slider lowers the cave floor (stops above the bedrock floor).
+cave_floor_y = 3
+if custom_world and type(menu_ui.terrain_cfg.min_y) == "number" then
+ cave_floor_y = menu_ui.terrain_cfg.min_y
+end
 if menu_ui.generated_seed ~= menu_ui.seed then
-random.seed(menu_ui.seed)
-world.generate(menu_ui.seed,3)
-menu_ui.generated_seed = menu_ui.seed
+ random.seed(menu_ui.seed)
+ if pine_world then
+  world.palette(10, 17)
+  world.palette(11, 18)
+  tt_prepare_pine(menu_ui.seed)
+  pine_biome_setup(menu_ui.seed)
+  pine_reset(menu_ui.seed % 999999 + 1)
+  world.generator("pine_height")
+ elseif custom_world then
+  world.palette(10, 10)
+  world.palette(11, 11)
+  tt_prepare_generator(menu_ui.terrain_cfg, menu_ui.seed)
+  world.generator("custom_height")
+ else
+  world.palette(10, 10)
+  world.palette(11, 11)
+  world.generator("")
+ end
+ world.generate(menu_ui.seed,3)
+ menu_ui.generated_seed = menu_ui.seed
 end
 config.set("lod.far_ring",1)
-config.set("lod.governor",1)
+config.set("lod.governor",0)
 config.set("lod.shrink_above",0.80)
 config.set("lod.grow_below",0.68)
 config.set("lod.grow_hold",3.0)
@@ -406,17 +663,118 @@ chk_hp = 0 chk_flt = 0
 for s = 13,18 do chk_hit(s,0) end
 pig_hp = 0 pig_flt = 0
 for s = 22,25 do pig_hit(s,0) end
--- Solo cave carving writes directly into terrain. A server room keeps its existing edits.
-cave_made = mp.in_game and 34 or 0 cave_step = 0 cave_len = 0 cave_r = 2
+sheep_hp = 0 shp_flt = 0
+for si = 1,3 do shp_hit(sheep_slots[si],0) end
+-- Caves are generated natively inside each chunk by gen.caves().
+cave_made = 34 cave_step = 0 cave_len = 0 cave_r = 2
 cave_x = 0 cave_y = 0 cave_z = 0 cave_yaw = 0 cave_pitch = 0 cave_flag = 0
+cave_top = 82
+top_light_t = 0 top_light_x = -99999 top_light_z = -99999 top_light_y = 0
+world_top_cache_clear()
 local spawn_x = world_blocks / 2
 local spawn_z = world_blocks / 2
-local top = voxel.top(spawn_x,spawn_z)
-for x = 1,world_blocks - 2,4 do
-for z = 1,world_blocks - 2,4 do
-local height = voxel.top(x,z)
-if height > top then spawn_x = x spawn_z = z top = height end
+local top = tt_sea
+if custom_world and tt_gen_cfg ~= nil then
+ -- Custom heightmap: pick a dry grass point near the centre with gentle slope and a
+ -- moderate height (lowland, not a cliff top) using direct Lua height calls.
+ local ox = {0,16,-16,0,0,24,-24,24,-24}
+ local oz = {0,0,0,16,-16,24,24,-24,-24}
+ local sx = 48 sz = 48 sh = -99999
+ local bx = 48 bz = 48 best = 999999
+ local found = 0
+ local si = 1
+ while si <= 9 do
+  local tx = 48 + ox[si]
+  local tz = 48 + oz[si]
+  local hh = math.floor(custom_height(tx, tz))
+  if hh > sh then sh = hh sx = tx sz = tz end
+  if hh >= tt_sea + 2 then
+   local s1 = math.abs(hh - math.floor(custom_height(tx + 4, tz)))
+   local s2 = math.abs(hh - math.floor(custom_height(tx - 4, tz)))
+   local s3 = math.abs(hh - math.floor(custom_height(tx, tz + 4)))
+   local s4 = math.abs(hh - math.floor(custom_height(tx, tz - 4)))
+   local slope = s1 + s2 + s3 + s4
+   if slope > 60 then slope = 60 end
+   local score = slope * 100 + math.abs(hh - (tt_sea + 40))
+   if score < best then best = score bx = tx bz = tz found = 1 end
+  end
+  si = si + 1
+ end
+ spawn_x = sx spawn_z = sz top = sh
+ if found == 1 then
+  spawn_x = bx spawn_z = bz
+  top = math.floor(custom_height(bx, bz))
+ end
+ if top < world_min_y then top = world_min_y end
+ if top > world_max_y - 1 then top = world_max_y - 1 end
+ face_x = 6 face_z = 0
+ if found == 1 then
+  local n0 = math.floor(custom_height(spawn_x + 4, spawn_z))
+  local n1 = math.floor(custom_height(spawn_x - 4, spawn_z))
+  local n2 = math.floor(custom_height(spawn_x, spawn_z + 4))
+  local n3 = math.floor(custom_height(spawn_x, spawn_z - 4))
+  local low = n0
+  if n1 < low then low = n1 face_x = -6 face_z = 0 end
+  if n2 < low then low = n2 face_x = 0 face_z = 6 end
+  if n3 < low then low = n3 face_x = 0 face_z = -6 end
+ end
+elseif pine_world then
+ -- Pine Wilds: scan a 5x5 grid around the center for a dry grassy lowland (below the snow line).
+ local ox = {0,48,-48,96,-96}
+ local oz = {0,48,-48,96,-96}
+ local sx = 48 sz = 48 sh = -99999
+ local bx = 48 bz = 48 best = 999999
+ local found = 0
+ local i = 1
+ while i <= 25 do
+  local tx = 48 + ox[(i - 1) % 5 + 1]
+  local tz = 48 + oz[(i - 1 - ((i - 1) % 5)) / 5 + 1]
+  local hh = math.floor(pine_height(tx, tz))
+  if hh > sh then sh = hh sx = tx sz = tz end
+  if hh >= tt_pine_sea + 2 and hh <= tt_pine_sea + 30 then
+   local score = math.abs(hh - (tt_pine_sea + 12))
+   if score < best then best = score bx = tx bz = tz found = 1 end
+  end
+  if found == 0 and hh >= tt_pine_sea + 2 then
+   local score = 2000 + math.abs(hh - (tt_pine_sea + 25))
+   if score < best then best = score bx = tx bz = tz found = 2 end
+  end
+  i = i + 1
+ end
+ spawn_x = sx spawn_z = sz top = sh
+ if found > 0 then
+  spawn_x = bx spawn_z = bz
+  top = math.floor(pine_height(bx, bz))
+ end
+ if top < world_min_y then top = world_min_y end
+ if top > world_max_y - 1 then top = world_max_y - 1 end
+ face_x = 6 face_z = 0
+ local n0 = math.floor(pine_height(spawn_x + 4, spawn_z))
+ local n1 = math.floor(pine_height(spawn_x - 4, spawn_z))
+ local n2 = math.floor(pine_height(spawn_x, spawn_z + 4))
+ local n3 = math.floor(pine_height(spawn_x, spawn_z - 4))
+ local low = n0
+ if n1 < low then low = n1 face_x = -6 face_z = 0 end
+ if n2 < low then low = n2 face_x = 0 face_z = 6 end
+ if n3 < low then low = n3 face_x = 0 face_z = -6 end
+else
+ face_x = 6 face_z = 0
+
+ top = voxel.top(spawn_x,spawn_z)
+ for x = 1,world_blocks - 2,4 do
+  for z = 1,world_blocks - 2,4 do
+   local height = voxel.top(x,z)
+   if height > top then spawn_x = x spawn_z = z top = height end
+  end
+ end
 end
+biome_starter_i = 13
+biome_starter_made = 0
+biome_starter_cx = spawn_x
+biome_starter_cz = spawn_z
+biome_starter_pine = 0
+if custom_world or pine_world then
+ biome_init(menu_ui.seed, spawn_x, spawn_z)
 end
 var.new("rgx",0,-100000,100000)
 var.new("rgz",0,-100000,100000)
@@ -425,7 +783,7 @@ var.new("fpk",0,-100000,100000)
 var.new("wg",1,0,1)
 var.set("rgx",spawn_x + 0.5)
 var.set("rgz",spawn_z + 0.5)
-camera.look(spawn_x + 0.5,top + 3,spawn_z + 0.5,spawn_x + 6.5,top + 2,spawn_z + 6.5)
+camera.look(spawn_x + 0.5,top + 3,spawn_z + 0.5,spawn_x + 0.5 + face_x,top + 2,spawn_z + 0.5 + face_z)
 player.speed(4)
 player.sprint(1)
 move_mode = 0
@@ -539,6 +897,9 @@ var.new("f4o",0,0,999) var.new("f4n",0,0,999) var.new("f4p",0,-6,6)
 var.new("cur_f",0,0,4)
 var.new("fov",82,50,105)
 player.fov(var.get("fov"))
+var.new("gscale",1.0,0.5,1.5)
+gscale_ready = true
+if var.get("gscale") < 0.5 then var.set("gscale",1.0) end
 var.new("lmin",0.06,0.04,0.5)
 if var.get("lmin")<0.04 then var.set("lmin",0.06) end
 var.new("lmax",1.0,0.5,1.5)
@@ -547,268 +908,18 @@ var.new("tod",9,0,24)
 var.set("dth",-1)
 var.set("fpk",top + 1)
 var.set("wg",1)
-if not menu_ui.world_ui_built then
-menu_ui.world_ui_built = true
-gui.panel("ch_h","center",0,0,1,1)
-gui.panel("ch_v","center",0,0,1,1)
-gui.color("ch_h",1,1,1,0.85)
-gui.color("ch_v",1,1,1,0.85)
-gui.panel("offhand","bottom",0,0,1,1)
-gui.color("offhand",0.12,0.12,0.15,0.85)
-gui.image("offhand_i","bottom",0,0,1,1,0)
-gui.text("offhand_c","bottom",0,0,(tu),"")
-gui.bind("offhand_c","off_n")
-gui.bar("health_bar","bottom",0,0,1,1,"health")
-gui.color("health_bar",0.9,0.04,0.06,1)
-gui.panel("hs1","bottom",0,0,1,1)
-gui.color("hs1",0.12,0.12,0.15,0.85)
-gui.image("hi1","bottom",0,0,1,1,0)
-gui.text("hc1","bottom",0,0,(tu),"")
-gui.bind("hc1","n1") gui.layer("hc1",2)
-gui.panel("hs2","bottom",0,0,1,1)
-gui.color("hs2",0.12,0.12,0.15,0.85)
-gui.image("hi2","bottom",0,0,1,1,0)
-gui.text("hc2","bottom",0,0,(tu),"")
-gui.bind("hc2","n2") gui.layer("hc2",2)
-gui.panel("hs3","bottom",0,0,1,1)
-gui.color("hs3",0.12,0.12,0.15,0.85)
-gui.image("hi3","bottom",0,0,1,1,0)
-gui.text("hc3","bottom",0,0,(tu),"")
-gui.bind("hc3","n3") gui.layer("hc3",2)
-gui.panel("hs4","bottom",0,0,1,1)
-gui.color("hs4",0.12,0.12,0.15,0.85)
-gui.image("hi4","bottom",0,0,1,1,0)
-gui.text("hc4","bottom",0,0,(tu),"")
-gui.bind("hc4","n4") gui.layer("hc4",2)
-gui.panel("hs5","bottom",0,0,1,1)
-gui.color("hs5",0.12,0.12,0.15,0.85)
-gui.image("hi5","bottom",0,0,1,1,0)
-gui.text("hc5","bottom",0,0,(tu),"")
-gui.bind("hc5","n5") gui.layer("hc5",2)
-gui.panel("hs6","bottom",0,0,1,1)
-gui.color("hs6",0.12,0.12,0.15,0.85)
-gui.image("hi6","bottom",0,0,1,1,0)
-gui.text("hc6","bottom",0,0,(tu),"")
-gui.bind("hc6","n6") gui.layer("hc6",2)
-gui.bar("mine_bar","bottom",0,0,1,1,"mine")
-gui.show("mine_bar",0)
-gui.menu("inv",true)
-gui.panel("inv_bg","center",0,0,1,1)
-gui.color("inv_bg",0.06,0.06,0.08,0.94)
-gui.panel("inv_sidebar","center",0,0,1,1)
-gui.color("inv_sidebar",0.09,0.09,0.12,1)
-gui.button("tab_inventory","center",0,0,1,1,"","tab")
-gui.text("inv_title","center",0,0,(tu),"Inventory")
-gui.button("tab_crafting","center",0,0,1,1,"","tab")
-gui.text("inv_crafting","center",0,0,(tu),"Crafting")
-gui.button("tab_settings","center",0,0,1,1,"","tab")
-gui.button("leave_save_btn","center",0,0,1,1,"","leave_save")
-gui.color("leave_save_btn",0,0,0,0)
-gui.text("leave_save_label","center",0,0,(tu),"Leave & Save World")
-gui.layer("leave_save_label",2)
-gui.bar("fov_bar","center",20,8,168,14,"fov")
-gui.color("fov_bar",0.28,0.28,0.34,1)
-gui.button("fov_slider","center",20,8,168,22,"","noop")
-gui.color("fov_slider",0.2,0.2,0.25,0.35)
-gui.show("fov_bar",0)
-gui.show("fov_slider",0)
-gui.bar("lmin_bar","center",20,-44,168,14,"lmin")
-gui.color("lmin_bar",0.28,0.28,0.34,1)
-gui.button("lmin_slider","center",20,-44,168,22,"","noop")
-gui.color("lmin_slider",0.2,0.2,0.25,0.35)
-gui.show("lmin_bar",0)
-gui.show("lmin_slider",0)
-gui.bar("lmax_bar","center",20,-96,168,14,"lmax")
-gui.color("lmax_bar",0.28,0.28,0.34,1)
-gui.button("lmax_slider","center",20,-96,168,22,"","noop")
-gui.color("lmax_slider",0.2,0.2,0.25,0.35)
-gui.show("lmax_bar",0)
-gui.show("lmax_slider",0)
-gui.panel("inv_cursor_h","bottom_left",0,0,1,1)
-gui.panel("inv_cursor_v","bottom_left",0,0,1,1)
-gui.color("inv_cursor_h",1,1,1,1)
-gui.color("inv_cursor_v",1,1,1,1)
-gui.layer("inv_cursor_h",12)
-gui.layer("inv_cursor_v",12)
-gui.text("hold_c","bottom_left",0,0,(tu),"")
-gui.bind("hold_c","held_n")
-gui.show("hold_c",0)
-gui.image("hold_i","bottom_left",0,0,1,1,10)
-gui.layer("hold_i",10)
-gui.layer("hold_c",11)
-gui.show("hold_i",0)
-gui.button("ib7","center",0,0,1,1,"","noop")
-gui.color("ib7",0,0,0,0)
-gui.image("ii7","center",0,0,1,1,0)
-gui.text("ic7","center",0,0,(tu),"")
-gui.bind("ic7","n7") gui.layer("ic7",2)
-gui.button("ib8","center",0,0,1,1,"","noop")
-gui.color("ib8",0,0,0,0)
-gui.image("ii8","center",0,0,1,1,0)
-gui.text("ic8","center",0,0,(tu),"")
-gui.bind("ic8","n8") gui.layer("ic8",2)
-gui.button("ib9","center",0,0,1,1,"","noop")
-gui.color("ib9",0,0,0,0)
-gui.image("ii9","center",0,0,1,1,0)
-gui.text("ic9","center",0,0,(tu),"")
-gui.bind("ic9","n9") gui.layer("ic9",2)
-gui.button("ib10","center",0,0,1,1,"","noop")
-gui.color("ib10",0,0,0,0)
-gui.image("ii10","center",0,0,1,1,0)
-gui.text("ic10","center",0,0,(tu),"")
-gui.bind("ic10","n10") gui.layer("ic10",2)
-gui.button("ib11","center",0,0,1,1,"","noop")
-gui.color("ib11",0,0,0,0)
-gui.image("ii11","center",0,0,1,1,0)
-gui.text("ic11","center",0,0,(tu),"")
-gui.bind("ic11","n11") gui.layer("ic11",2)
-gui.button("ib12","center",0,0,1,1,"","noop")
-gui.color("ib12",0,0,0,0)
-gui.image("ii12","center",0,0,1,1,0)
-gui.text("ic12","center",0,0,(tu),"")
-gui.bind("ic12","n12") gui.layer("ic12",2)
-gui.button("ib13","center",0,0,1,1,"","noop")
-gui.color("ib13",0,0,0,0)
-gui.image("ii13","center",0,0,1,1,0)
-gui.text("ic13","center",0,0,(tu),"")
-gui.bind("ic13","n13") gui.layer("ic13",2)
-gui.button("ib14","center",0,0,1,1,"","noop")
-gui.color("ib14",0,0,0,0)
-gui.image("ii14","center",0,0,1,1,0)
-gui.text("ic14","center",0,0,(tu),"")
-gui.bind("ic14","n14") gui.layer("ic14",2)
-gui.button("ib15","center",0,0,1,1,"","noop")
-gui.color("ib15",0,0,0,0)
-gui.image("ii15","center",0,0,1,1,0)
-gui.text("ic15","center",0,0,(tu),"")
-gui.bind("ic15","n15") gui.layer("ic15",2)
-gui.button("ib16","center",0,0,1,1,"","noop")
-gui.color("ib16",0,0,0,0)
-gui.image("ii16","center",0,0,1,1,0)
-gui.text("ic16","center",0,0,(tu),"")
-gui.bind("ic16","n16") gui.layer("ic16",2)
-gui.button("ib17","center",0,0,1,1,"","noop")
-gui.color("ib17",0,0,0,0)
-gui.image("ii17","center",0,0,1,1,0)
-gui.text("ic17","center",0,0,(tu),"")
-gui.bind("ic17","n17") gui.layer("ic17",2)
-gui.button("ib18","center",0,0,1,1,"","noop")
-gui.color("ib18",0,0,0,0)
-gui.image("ii18","center",0,0,1,1,0)
-gui.text("ic18","center",0,0,(tu),"")
-gui.bind("ic18","n18") gui.layer("ic18",2)
-gui.button("ib19","center",0,0,1,1,"","noop")
-gui.color("ib19",0,0,0,0)
-gui.image("ii19","center",0,0,1,1,0)
-gui.text("ic19","center",0,0,(tu),"")
-gui.bind("ic19","n19") gui.layer("ic19",2)
-gui.button("ib20","center",0,0,1,1,"","noop")
-gui.color("ib20",0,0,0,0)
-gui.image("ii20","center",0,0,1,1,0)
-gui.text("ic20","center",0,0,(tu),"")
-gui.bind("ic20","n20") gui.layer("ic20",2)
-gui.button("ib21","center",0,0,1,1,"","noop")
-gui.color("ib21",0,0,0,0)
-gui.image("ii21","center",0,0,1,1,0)
-gui.text("ic21","center",0,0,(tu),"")
-gui.bind("ic21","n21") gui.layer("ic21",2)
-gui.text("craft_title","center",0,0,(tu),"Crafting")
-gui.text("craft_hint","center",0,0,(tu),"Click a recipe to craft it")
-gui.text("craft_empty","center",0,0,(tu),"Collect materials to unlock recipes")
-gui.button("rc1","center",0,0,1,1,"","craft")
-gui.color("rc1",0,0,0,0)
-gui.button("rc2","center",0,0,1,1,"","craft")
-gui.color("rc2",0,0,0,0)
-gui.button("rc3","center",0,0,1,1,"","craft")
-gui.color("rc3",0,0,0,0)
-gui.button("rc4","center",0,0,1,1,"","craft")
-gui.color("rc4",0,0,0,0)
-gui.button("rc5","center",0,0,1,1,"","craft")
-gui.color("rc5",0,0,0,0)
-gui.button("rc6","center",0,0,1,1,"","craft")
-gui.color("rc6",0,0,0,0)
-gui.button("rc7","center",0,0,1,1,"","craft")
-gui.color("rc7",0,0,0,0)
-gui.button("rc8","center",0,0,1,1,"","craft")
-gui.color("rc8",0,0,0,0)
-gui.button("rc9","center",0,0,1,1,"","craft")
-gui.color("rc9",0,0,0,0)
-gui.button("rc10","center",0,0,1,1,"","craft")
-gui.color("rc10",0,0,0,0)
-gui.button("rc11","center",0,0,1,1,"","craft")
-gui.color("rc11",0,0,0,0)
-gui.button("rc12","center",0,0,1,1,"","craft")
-gui.color("rc12",0,0,0,0)
-gui.button("rc13","center",0,0,1,1,"","craft")
-gui.color("rc13",0,0,0,0)
-gui.button("craft_cat0","center",0,0,1,1,"","craft_cat")
-gui.color("craft_cat0",0,0,0,0)
-gui.button("craft_cat1","center",0,0,1,1,"","craft_cat")
-gui.color("craft_cat1",0,0,0,0)
-gui.button("craft_cat2","center",0,0,1,1,"","craft_cat")
-gui.color("craft_cat2",0,0,0,0)
-gui.text("furn_title","center",0,0,(tu),"Furnace")
-gui.text("furn_hint","center",0,0,(tu),"Click to load. Shift-click loads all.")
-gui.button("fb_ore","center",0,0,1,1,"","furn")
-gui.color("fb_ore",0,0,0,0)
-gui.image("fi_ore","center",0,0,1,1,8)
-gui.text("fc_ore","center",0,0,(tu),"")
-gui.bind("fc_ore","furn_ore")
-gui.bar("furn_bar","center",0,0,1,1,"furn_prog")
-gui.color("furn_bar",0.95,0.95,0.95,1)
-gui.button("fb_out","center",0,0,1,1,"","furn")
-gui.color("fb_out",0,0,0,0)
-gui.image("fi_out","center",0,0,1,1,14)
-gui.text("fc_out","center",0,0,(tu),"")
-gui.bind("fc_out","furn_out")
-gui.button("fb_f1","center",0,0,1,1,"","furn")
-gui.color("fb_f1",0,0,0,0)
-gui.image("ff1","center",0,0,1,1,9)
-gui.button("fb_f2","center",0,0,1,1,"","furn")
-gui.color("fb_f2",0,0,0,0)
-gui.image("ff2","center",0,0,1,1,3)
-gui.button("fb_f3","center",0,0,1,1,"","furn")
-gui.color("fb_f3",0,0,0,0)
-gui.image("ff3","center",0,0,1,1,7)
-gui.button("fb_f4","center",0,0,1,1,"","furn")
-gui.color("fb_f4",0,0,0,0)
-gui.image("ff4","center",0,0,1,1,14)
-gui.text("furn_heat_l","center",0,0,(tu),"Fuel")
-gui.bar("furn_heat","center",0,0,1,1,"furn_fuel")
-gui.color("furn_heat",0.95,0.5,0.12,1)
-chest_ui_built = 0
-chest_ui_start()
-gui.hud()
-gui.close("inv")
-gui.menu("inv",true)
-inventory_ui_start()
-gui.hud()
-chat_built = 0
-chat_ui_start()
-gui.panel("pause_dim","center",0,0,1,1) gui.color("pause_dim",0,0,0,0.55) gui.layer("pause_dim",20)
-gui.panel("pause_box","center",0,0,1,1) gui.color("pause_box",0.11,0.14,0.17,0.96) gui.layer("pause_box",21)
-gui.text("pause_title","center",0,0,(tu*1.5),"Voxel Game") gui.color("pause_title",0.98,0.92,0.72,1) gui.layer("pause_title",22)
-gui.text("pause_status","center",0,0,(tu),"") gui.color("pause_status",0.62,0.88,0.68,1) gui.layer("pause_status",22)
-gui.button("pause_resume","center",0,0,1,1,"Resume Game","pause_resume") gui.color("pause_resume",0.22,0.34,0.28,1) gui.layer("pause_resume",22)
-gui.button("pause_save","center",0,0,1,1,"Save World","pause_save") gui.color("pause_save",0.18,0.25,0.31,1) gui.layer("pause_save",22)
-gui.button("pause_menu_btn","center",0,0,1,1,"Save & Main Menu","pause_quit_menu") gui.color("pause_menu_btn",0.22,0.24,0.28,1) gui.layer("pause_menu_btn",22)
-gui.button("pause_exit_btn","center",0,0,1,1,"Save & Quit Game","pause_quit_app") gui.color("pause_exit_btn",0.35,0.18,0.18,1) gui.layer("pause_exit_btn",22)
-show_pause_menu(0)
-gui.close("inv")
-gui.panel("death_black","center",0,0,screen.width(),screen.height())
-gui.color("death_black",0,0,0,0)
-gui.layer("death_black",1000)
-gui.text("death_title","center",-72,-18,3,"You Died")
-gui.color("death_title",1,1,1,0)
-gui.layer("death_title",1001)
-gui.show("death_black",0)
-gui.show("death_title",0)
+var.new("wload_p",0,0,100)
+if gui.value("ui_built_flag") ~= "1" then
+gui.say("ui_built_flag","1")
+world_ui_start()
 else
 show_world_hud(1)
 gui.close("inv")
 close_hotbar_picker()
 end
+u = fit_ui(screen.width(),screen.height())
 relayout()
+world_load_begin()
 chat_reset()
 desert_reset()
 wild_carrot_reset()
@@ -816,11 +927,15 @@ chest_reset()
 reset_death_state()
 void_recover = 0
 cp_slot = 0
-if menu_ui.slot >= 1 and menu_ui.slot <= 6 then cp_slot = menu_ui.slot + 6 end
+if menu_ui.slot >= 1 and menu_ui.slot <= world_max then cp_slot = world_cp_slot(menu_ui.slot) end
 cp_t = 5.0
 was_in_water = 0
 water_audio_stop()
 prev_player_y = nil
+step_t = 0
+step_idle_t = 0
+step_air_t = 0
+step_was_grounded = 1
 water_fall_cap = -1
 config.set("player.max_fall",0)
 event.key("tab","toggle_inv")
@@ -836,7 +951,7 @@ event.every(0.5,"flock")
 ra()
 sky.hour(9)
 sky.speed(1)
-sky.skybox(-2)
+sky.skybox(-1)
 sky.clouds(1)
 cloud_clock = 0
 cloud_tick = 0
@@ -851,18 +966,28 @@ update_clouds(0)
 light.palette(0,0.52,0.72,0.95)
 light.palette(1,0.95,0.55,0.35)
 light.palette(2,0.04,0.06,0.14)
-light.ambient(0.75,0.12,0.08)
+light.ambient(0.75,0.12,0.18)
 light.sun_strength(0.85)
-shadow.enable(0)
+shadow.enable(1)
+shadow.resolution(384)
+shadow.distance(44)
+shadow.lod(1,112,128)
+shadow.lod(2,0,64)
+shadow.scale(0.32)
+shadow.indirect(0.65)
+shadow.softness(0.55)
+post.bloom(0,0.78)
+post.tone(1.03,1.08,1.04,0.14)
+camera.shader(1)
+sync_sun_shader()
 light.range(var.get("lmin"),var.get("lmax"))
 weather_init()
 menu_ui.leaving_save = nil
 menu_ui.quit_after_save = nil
 menu_ui.sync_after_load = false
 menu_ui.loaded_world = false
-if not mp.in_game and menu_ui.slot >= 1 and menu_ui.slot <= 6 then
+if not mp.in_game and menu_ui.slot >= 1 and menu_ui.slot <= world_max then
 config.set("save.tables",1)
-menu_ui.seeds = {seed1,seed2,seed3,seed4,seed5,seed6}
 local has_world = save.exists(1, menu_ui.slot)
 local has_player = save.exists(0, menu_ui.slot)
 if has_world == 1 then save.read(1, menu_ui.slot) cave_made = 34 end
@@ -872,7 +997,6 @@ menu_ui.sync_after_load = true
 menu_ui.loaded_world = (has_world == 1)
 end
 elseif mp.in_game and mp.address then
-menu_ui.seeds = {seed1,seed2,seed3,seed4,seed5,seed6}
 local mp_slot = mp_server_slot(mp.address)
 if save.exists(0, mp_slot) == 1 then
 save.read(0, mp_slot)
@@ -1170,17 +1294,6 @@ if inv == 1 and slot_i21 > 0 then on = 1 gui.texture("ii21",itx(slot_i21)) gui.c
 gui.show("ii21",on*(1-inventory_has_icon(slot_i21))) gui.show("ic21",on)
 rc()
 rf()
-if inv_tab == 2 then
-gui.show("fov_bar",1) gui.show("fov_slider",1) gui.color("fov_bar",0.35,0.55,0.95,1)
-gui.show("lmin_bar",1) gui.show("lmin_slider",1) gui.color("lmin_bar",0.45,0.72,0.55,1)
-gui.show("lmax_bar",1) gui.show("lmax_slider",1) gui.color("lmax_bar",0.85,0.72,0.35,1)
-gui.color("settings_tab",0.25,0.39,0.34,1)
-else
-gui.show("fov_bar",0) gui.show("fov_slider",0)
-gui.show("lmin_bar",0) gui.show("lmin_slider",0)
-gui.show("lmax_bar",0) gui.show("lmax_slider",0)
-gui.color("settings_tab",0.14,0.19,0.23,1)
-end
 var.set("held_n",held_n)
 if var.get("off_i") > 0 then gui.texture("offhand_i",itx(var.get("off_i"))) gui.color("offhand_i",tint(0,var.get("off_i")),tint(1,var.get("off_i")),tint(2,var.get("off_i")),1) gui.show("offhand_i",1-inventory_has_icon(var.get("off_i"))) gui.show("offhand_c",1) else gui.show("offhand_i",0) gui.show("offhand_c",0) end
 if held_item > 0 then gui.texture("hold_i",itx(held_item)) gui.color("hold_i",tint(0,held_item),tint(1,held_item),tint(2,held_item),1) gui.show("hold_i",1-inventory_has_icon(held_item)) gui.show("hold_c",1) else gui.show("hold_i",0) gui.show("hold_c",0) end
@@ -1316,7 +1429,6 @@ if held_item > 0 then cancel_drag() end
 drag_release_pending = 0
 if id == "tab_inventory" then inv_tab = 0 end
 if id == "tab_crafting" then inv_tab = 1 end
-if id == "tab_settings" then inv_tab = 2 var.set("fov",var.get("fov")) end
 ra()
 end
 function on_noop() end
@@ -1382,9 +1494,6 @@ gui.place("tab_inventory","center",sidebar_x*iu,70*iu)
 gui.place("inv_title","center",ctx(sidebar_x,9),70*iu-5*tu)
 gui.place("tab_crafting","center",sidebar_x*iu,26*iu)
 gui.place("inv_crafting","center",ctx(sidebar_x,8),26*iu-5*tu)
-gui.place("tab_settings","center",sidebar_x*iu,-18*iu)
-gui.place("settings_tab","center",sidebar_x*iu,-18*iu) gui.size("settings_tab",100*iu,34*iu)
-gui.place("settings_label","center",ctx(sidebar_x,8),-18*iu-5*tu)
 gui.place("leave_save_btn","center",58*iu,-134*iu) gui.size("leave_save_btn",240*iu,30*iu)
 gui.place("leave_save_label","center",ctx(58,18),-134*iu-5*tu)
 gui.show("craft_title",crafting)
@@ -1746,7 +1855,7 @@ if voxel.get(x,y - 1,z) == 0 then return 8 end
 return voxel.state(x,y,z) + 1
 end
 function flow_water_cell(x,y,z)
-if y < 0 or y > 119 then return end
+if y < world_min_y or y > world_max_y then return end
 local id = voxel.get(x,y,z)
 if id ~= 0 and id ~= 6 then return end
 local old = 0
@@ -1854,7 +1963,7 @@ var.set("fpk",y)
 end
 end
 var.set("wg",grounded)
-if y < -40 or y > 256 then void_recover = 1 damage_player(100) end
+if y < world_min_y - 20 or y > world_max_y + 20 then void_recover = 1 damage_player(100) end
 if var.get("health") <= 0 then begin_death() end
 end
 if var.get("dth") < 0 then return 0 end
@@ -1863,7 +1972,7 @@ var.set("dth",var.get("dth") + dt)
 local black = math.min(math.max((var.get("dth") - 0.4) / 2,0),1)
 local title = math.min(math.max((var.get("dth") - 1) / 1.4,0),1)
 if previous < 3.8 and var.get("dth") >= 3.8 then
-local top = voxel.top(var.get("rgx"),var.get("rgz"))
+local top = world_surface_exact(var.get("rgx"),var.get("rgz"))
 camera.look(var.get("rgx"),top + 3,var.get("rgz"),var.get("rgx") + 6,top + 2,var.get("rgz") + 6)
 camera.release(0)
 var.set("health",100)
@@ -1886,7 +1995,7 @@ if void_recover == 1 then
 void_recover = 0
 if cp_slot > 0 and save.exists(0,cp_slot) == 1 then
 save.read(0,cp_slot)
-elseif menu_ui.slot >= 1 and menu_ui.slot <= 6 and save.exists(0,menu_ui.slot) == 1 then
+elseif menu_ui.slot >= 1 and menu_ui.slot <= world_max and save.exists(0,menu_ui.slot) == 1 then
 save.read(0,menu_ui.slot)
 end
 end
@@ -1894,21 +2003,25 @@ end
 return 1
 end
 function update(dt)
+world_top_budget_reset()
 if not hotbar_touch then hotbar_touch = input_device()=="touch" end
-if gui.is_open("title") and not gui.is_open("world_slots") and not menu_ui.leaving_save and ((menu_ui.phase ~= 1 and menu_ui.phase ~= 5) or menu_ui.slot ~= 0) then
-menu_ui = {phase=1,slot=0,seed=(menu_ui and menu_ui.seed or 1),w=0,h=0,focus=0,title_focus=1}
-mp = {page=1,selected=0,remotes={},torches={}}
-refresh_world_labels()
+if gui.value("meta_flag") == "loading0" then
+gui.say("meta_flag","loading1")
+return
+end
+if gui.value("meta_flag") == "loading1" then
+gui.say("meta_flag","ready")
+menu_after_meta_load()
+return
 end
 if menu_ui.phase~=4 then menu_tick() return end
+if inventory_ui_ensure() == 1 then ra() end
 local chk_px = player.get(0)
 local chk_py = player.get(1)
 local chk_pz = player.get(2)
-if chk_py < -40 or chk_py > 256 or chk_px < -100 or chk_px > world_blocks + 100 or chk_pz < -100 or chk_pz > world_blocks + 100 then
-local rx = math.min(math.max(chk_px, 2), world_blocks - 2)
-local rz = math.min(math.max(chk_pz, 2), world_blocks - 2)
-local top = voxel.top(rx, rz)
-camera.look(rx, top + 3, rz, rx + 6, top + 2, rz + 6)
+if chk_py < world_min_y - 20 or chk_py > world_max_y + 20 then
+local top = world_surface_exact(chk_px, chk_pz)
+camera.look(chk_px, top + 3, chk_pz, chk_px + 6, top + 2, chk_pz + 6)
 camera.release(0)
 var.set("fpk", top + 1)
 var.set("wg", 1)
@@ -1939,14 +2052,17 @@ if menu_ui.sync_after_load or entity.alive(0) == 0 then
 menu_ui.sync_after_load = false
 menu_ui.phase = 4
 reset_death_state()
-player.freeze(0)
+if gui.value("wload_flag") ~= "1" then player.freeze(0) end
 void_recover = 0
 cp_slot = 0
-if menu_ui.slot >= 1 and menu_ui.slot <= 6 then cp_slot = menu_ui.slot + 6 end
+if menu_ui.slot >= 1 and menu_ui.slot <= world_max then cp_slot = world_cp_slot(menu_ui.slot) end
 cp_t = 5.0
 if chests == nil then chests = {} end
 if cactus_list == nil then cactus_list = {} end
 if desert_chunks == nil then desert_chunks = {} end
+if biome_done == nil then biome_done = {} end
+if wc_x == nil or wc_z == nil or wc_h == nil then world_top_cache_clear() end
+if biome_starter_i == nil then biome_starter_i = 13 end
 if menu_ui.loaded_world or entity.alive(0) == 0 then
 menu_ui.loaded_world = false
 cave_made = 34
@@ -1957,21 +2073,16 @@ end
 local px = player.get(0)
 local py = player.get(1)
 local pz = player.get(2)
-if py < -20 or py > 256 or px < 0 or px > world_blocks or pz < 0 or pz > world_blocks then
-local rx = math.min(math.max(px, 2), world_blocks - 2)
-local rz = math.min(math.max(pz, 2), world_blocks - 2)
-local top = voxel.top(rx, rz)
-camera.look(rx, top + 3, rz, rx + 6, top + 2, rz + 6)
+if py < world_min_y - 20 or py > world_max_y + 20 then
+local top = world_surface_exact(px, pz)
+camera.look(px, top + 3, pz, px + 6, top + 2, pz + 6)
 camera.release(0)
 var.set("fpk", top + 1)
 var.set("wg", 1)
 end
 if not mp.in_game then sky.hour(var.get("tod")) end
 weather_init()
-if menu_ui.seeds ~= nil then
-seed1 = menu_ui.seeds[1] seed2 = menu_ui.seeds[2] seed3 = menu_ui.seeds[3]
-seed4 = menu_ui.seeds[4] seed5 = menu_ui.seeds[5] seed6 = menu_ui.seeds[6]
-end
+sync_sun_shader()
 entity.remove(19)
 entity.remove(20)
 var.set("hand_i",-1)
@@ -1983,6 +2094,10 @@ entity.solid(0,0)
 end
 entity.attach(0,-1,-1,0,-0.22,-0.30)
 player.fov(var.get("fov"))
+gscale_ready = true
+if var.get("gscale") < 0.5 then var.set("gscale",1.0) end
+light.range(var.get("lmin"),var.get("lmax"))
+u = fit_ui(screen.width(),screen.height())
 body_clip = -1
 furnace_unpack_globals()
 inv_tab = 0
@@ -1991,13 +2106,26 @@ gui.close("inv")
 relayout()
 ra()
 end
-if pause_save_pending == 1 then
-pause_save_pending = 0
-if save.ok() == 1 then gui.say("pause_status","World saved!") else gui.say("pause_status","Save failed.") end
+local loading_block = update_world_loading(dt)
+if loading_block == 1 then
+sync_ui()
+update_clouds(dt)
+weather_update(dt)
+sync_sun_shader()
+if cave_made < 34 and water_near_player() == 0 then
+local left = 2
+while left > 0 and cave_made < 34 do
+if cave_step <= 0 then cave_begin() else cave_advance() left = left - 1 end
+end
+end
+local lx = player.get(0)
+local lz = player.get(2)
+desert_tick(lx,lz)
+return
 end
 if key_pressed("escape") or pad_pressed("menu") then
 if pause_open then
-on_pause_resume()
+if pause_settings_open then on_pause_settings_back() else on_pause_resume() end
 elseif chat_open == 1 then
 chat_close()
 elseif gui.is_open("inv") then
@@ -2013,24 +2141,25 @@ end
 return
 end
 if mp.in_game and not mp_update_world() then return end
-if pause_open then sync_ui() return end
+if pause_open then sync_ui() update_pause_settings_sliders() return end
 local tod_h = var.get("tod") + dt * 0.04
 if tod_h >= 24 then tod_h = tod_h - 24 cactus_day = cactus_day + 1 end
 var.set("tod",tod_h)
 sync_ui()
 update_clouds(dt)
 weather_update(dt)
+sync_sun_shader()
 if water_near_player() == 1 then update_water() end
 update_furnaces(dt)
 if cave_made < 34 and water_near_player() == 0 then
-local left = 5
+local left = 2
 while left > 0 and cave_made < 34 do
 if cave_step <= 0 then cave_begin() else cave_advance() left = left - 1 end
 end
 end
 local fall_pk = var.get("fpk")
 if update_health(dt) == 1 then return end
-if cp_slot > 0 and not mp.in_game and player.get(8) >= 0.5 and player.get(1) > 0 and player.get(1) < 119 then
+if cp_slot > 0 and not mp.in_game and player.get(8) >= 0.5 and player.get(1) > world_min_y and player.get(1) < world_max_y then
 cp_t = cp_t + dt
 if cp_t >= 5 then
 cp_t = 0
@@ -2055,20 +2184,23 @@ if tod < 5 or tod >= 19 then pl = 0.72
 elseif tod < 7 then pl = 0.72 + (tod - 5) * 0.14
 elseif tod >= 17 then pl = 1.0 - (tod - 17) * 0.14 end
 local px_i = math.floor(player.get(0)) local pz_i = math.floor(player.get(2))
-if player.get(1) + 1.5 < voxel.top(px_i,pz_i) and pl > 0.55 then pl = 0.55 end
+top_light_t = (top_light_t or 0) - dt
+if top_light_t <= 0 or top_light_x ~= px_i or top_light_z ~= pz_i then
+ top_light_x = px_i top_light_z = pz_i top_light_y = world_top_at(px_i,pz_i) top_light_t = 0.5
+end
+if player.get(1) + 1.5 < top_light_y and pl > 0.55 then pl = 0.55 end
 local hi = var.get("hand_i") local oi = var.get("off_s")
 if (hi == 12 or oi == 12) and pl < 0.88 then pl = 0.88 end
 if entity.alive(0) == 1 then entity.color(0,pl,pl,pl) end
 if entity.alive(20) == 1 and hi > 0 and hi ~= 12 then entity.color(20,tint(0,hi)*pl,tint(1,hi)*pl,tint(2,hi)*pl) end
 if entity.alive(21) == 1 and oi > 0 and oi ~= 12 then entity.color(21,tint(0,oi)*pl,tint(1,oi)*pl,tint(2,oi)*pl) end
-update_fov_slider()
 local x = player.get(0)
 local y = player.get(1)
 local z = player.get(2)
 local speed = player.get(7)
 local grounded = player.get(8)
 desert_tick(x,z)
-wild_carrot_tick(x,z)
+wild_carrot_tick(x,z,dt)
 if chat_open == 1 and key_pressed("ctrl") then chat_close() end
 local menu_open = 0
 if gui.is_open("inv") or picking or chat_open == 1 then menu_open = 1 end
@@ -2136,10 +2268,12 @@ if key_pressed("left_click") then
 local picked = entity.pick(4)
 hit_chicken(picked)
 hit_pig(picked)
+hit_sheep(picked)
 end
 end
 chicken_tick(dt)
 pig_tick(dt)
+sheep_tick(dt)
 if chk_flt > 0 and mp_world_host() then
 chk_flt = chk_flt - dt
 if chk_flt <= 0 then
@@ -2279,6 +2413,263 @@ entity.anim(0,clip,once)
 end
 end
 
+function world_ui_start()
+u = fit_ui(screen.width(), screen.height())
+gui.panel("ch_h","center",0,0,1,1)
+gui.panel("ch_v","center",0,0,1,1)
+gui.color("ch_h",1,1,1,0.85)
+gui.color("ch_v",1,1,1,0.85)
+gui.panel("offhand","bottom",0,0,1,1)
+gui.color("offhand",0.12,0.12,0.15,0.85)
+gui.image("offhand_i","bottom",0,0,1,1,0)
+gui.text("offhand_c","bottom",0,0,(tu),"")
+gui.bind("offhand_c","off_n")
+gui.bar("health_bar","bottom",0,0,1,1,"health")
+gui.color("health_bar",0.9,0.04,0.06,1)
+gui.panel("hs1","bottom",0,0,1,1)
+gui.color("hs1",0.12,0.12,0.15,0.85)
+gui.image("hi1","bottom",0,0,1,1,0)
+gui.text("hc1","bottom",0,0,(tu),"")
+gui.bind("hc1","n1") gui.layer("hc1",2)
+gui.panel("hs2","bottom",0,0,1,1)
+gui.color("hs2",0.12,0.12,0.15,0.85)
+gui.image("hi2","bottom",0,0,1,1,0)
+gui.text("hc2","bottom",0,0,(tu),"")
+gui.bind("hc2","n2") gui.layer("hc2",2)
+gui.panel("hs3","bottom",0,0,1,1)
+gui.color("hs3",0.12,0.12,0.15,0.85)
+gui.image("hi3","bottom",0,0,1,1,0)
+gui.text("hc3","bottom",0,0,(tu),"")
+gui.bind("hc3","n3") gui.layer("hc3",2)
+gui.panel("hs4","bottom",0,0,1,1)
+gui.color("hs4",0.12,0.12,0.15,0.85)
+gui.image("hi4","bottom",0,0,1,1,0)
+gui.text("hc4","bottom",0,0,(tu),"")
+gui.bind("hc4","n4") gui.layer("hc4",2)
+gui.panel("hs5","bottom",0,0,1,1)
+gui.color("hs5",0.12,0.12,0.15,0.85)
+gui.image("hi5","bottom",0,0,1,1,0)
+gui.text("hc5","bottom",0,0,(tu),"")
+gui.bind("hc5","n5") gui.layer("hc5",2)
+gui.panel("hs6","bottom",0,0,1,1)
+gui.color("hs6",0.12,0.12,0.15,0.85)
+gui.image("hi6","bottom",0,0,1,1,0)
+gui.text("hc6","bottom",0,0,(tu),"")
+gui.bind("hc6","n6") gui.layer("hc6",2)
+gui.bar("mine_bar","bottom",0,0,1,1,"mine")
+gui.show("mine_bar",0)
+gui.menu("inv",true)
+gui.panel("inv_bg","center",0,0,1,1)
+gui.color("inv_bg",0.06,0.06,0.08,0.94)
+gui.panel("inv_sidebar","center",0,0,1,1)
+gui.color("inv_sidebar",0.09,0.09,0.12,1)
+gui.button("tab_inventory","center",0,0,1,1,"","tab")
+gui.text("inv_title","center",0,0,(tu),"Inventory")
+gui.button("tab_crafting","center",0,0,1,1,"","tab")
+gui.text("inv_crafting","center",0,0,(tu),"Crafting")
+gui.button("leave_save_btn","center",0,0,1,1,"","leave_save")
+gui.color("leave_save_btn",0,0,0,0)
+gui.text("leave_save_label","center",0,0,(tu),"Leave & Save World")
+gui.layer("leave_save_label",2)
+gui.panel("inv_cursor_h","bottom_left",0,0,1,1)
+gui.panel("inv_cursor_v","bottom_left",0,0,1,1)
+gui.color("inv_cursor_h",1,1,1,1)
+gui.color("inv_cursor_v",1,1,1,1)
+gui.layer("inv_cursor_h",12)
+gui.layer("inv_cursor_v",12)
+gui.text("hold_c","bottom_left",0,0,(tu),"")
+gui.bind("hold_c","held_n")
+gui.show("hold_c",0)
+gui.image("hold_i","bottom_left",0,0,1,1,10)
+gui.layer("hold_i",10)
+gui.layer("hold_c",11)
+gui.show("hold_i",0)
+gui.button("ib7","center",0,0,1,1,"","noop")
+gui.color("ib7",0,0,0,0)
+gui.image("ii7","center",0,0,1,1,0)
+gui.text("ic7","center",0,0,(tu),"")
+gui.bind("ic7","n7") gui.layer("ic7",2)
+gui.button("ib8","center",0,0,1,1,"","noop")
+gui.color("ib8",0,0,0,0)
+gui.image("ii8","center",0,0,1,1,0)
+gui.text("ic8","center",0,0,(tu),"")
+gui.bind("ic8","n8") gui.layer("ic8",2)
+gui.button("ib9","center",0,0,1,1,"","noop")
+gui.color("ib9",0,0,0,0)
+gui.image("ii9","center",0,0,1,1,0)
+gui.text("ic9","center",0,0,(tu),"")
+gui.bind("ic9","n9") gui.layer("ic9",2)
+gui.button("ib10","center",0,0,1,1,"","noop")
+gui.color("ib10",0,0,0,0)
+gui.image("ii10","center",0,0,1,1,0)
+gui.text("ic10","center",0,0,(tu),"")
+gui.bind("ic10","n10") gui.layer("ic10",2)
+gui.button("ib11","center",0,0,1,1,"","noop")
+gui.color("ib11",0,0,0,0)
+gui.image("ii11","center",0,0,1,1,0)
+gui.text("ic11","center",0,0,(tu),"")
+gui.bind("ic11","n11") gui.layer("ic11",2)
+gui.button("ib12","center",0,0,1,1,"","noop")
+gui.color("ib12",0,0,0,0)
+gui.image("ii12","center",0,0,1,1,0)
+gui.text("ic12","center",0,0,(tu),"")
+gui.bind("ic12","n12") gui.layer("ic12",2)
+gui.button("ib13","center",0,0,1,1,"","noop")
+gui.color("ib13",0,0,0,0)
+gui.image("ii13","center",0,0,1,1,0)
+gui.text("ic13","center",0,0,(tu),"")
+gui.bind("ic13","n13") gui.layer("ic13",2)
+gui.button("ib14","center",0,0,1,1,"","noop")
+gui.color("ib14",0,0,0,0)
+gui.image("ii14","center",0,0,1,1,0)
+gui.text("ic14","center",0,0,(tu),"")
+gui.bind("ic14","n14") gui.layer("ic14",2)
+gui.button("ib15","center",0,0,1,1,"","noop")
+gui.color("ib15",0,0,0,0)
+gui.image("ii15","center",0,0,1,1,0)
+gui.text("ic15","center",0,0,(tu),"")
+gui.bind("ic15","n15") gui.layer("ic15",2)
+gui.button("ib16","center",0,0,1,1,"","noop")
+gui.color("ib16",0,0,0,0)
+gui.image("ii16","center",0,0,1,1,0)
+gui.text("ic16","center",0,0,(tu),"")
+gui.bind("ic16","n16") gui.layer("ic16",2)
+gui.button("ib17","center",0,0,1,1,"","noop")
+gui.color("ib17",0,0,0,0)
+gui.image("ii17","center",0,0,1,1,0)
+gui.text("ic17","center",0,0,(tu),"")
+gui.bind("ic17","n17") gui.layer("ic17",2)
+gui.button("ib18","center",0,0,1,1,"","noop")
+gui.color("ib18",0,0,0,0)
+gui.image("ii18","center",0,0,1,1,0)
+gui.text("ic18","center",0,0,(tu),"")
+gui.bind("ic18","n18") gui.layer("ic18",2)
+gui.button("ib19","center",0,0,1,1,"","noop")
+gui.color("ib19",0,0,0,0)
+gui.image("ii19","center",0,0,1,1,0)
+gui.text("ic19","center",0,0,(tu),"")
+gui.bind("ic19","n19") gui.layer("ic19",2)
+gui.button("ib20","center",0,0,1,1,"","noop")
+gui.color("ib20",0,0,0,0)
+gui.image("ii20","center",0,0,1,1,0)
+gui.text("ic20","center",0,0,(tu),"")
+gui.bind("ic20","n20") gui.layer("ic20",2)
+gui.button("ib21","center",0,0,1,1,"","noop")
+gui.color("ib21",0,0,0,0)
+gui.image("ii21","center",0,0,1,1,0)
+gui.text("ic21","center",0,0,(tu),"")
+gui.bind("ic21","n21") gui.layer("ic21",2)
+gui.text("craft_title","center",0,0,(tu),"Crafting")
+gui.text("craft_hint","center",0,0,(tu),"Click a recipe to craft it")
+gui.text("craft_empty","center",0,0,(tu),"Collect materials to unlock recipes")
+gui.button("rc1","center",0,0,1,1,"","craft")
+gui.color("rc1",0,0,0,0)
+gui.button("rc2","center",0,0,1,1,"","craft")
+gui.color("rc2",0,0,0,0)
+gui.button("rc3","center",0,0,1,1,"","craft")
+gui.color("rc3",0,0,0,0)
+gui.button("rc4","center",0,0,1,1,"","craft")
+gui.color("rc4",0,0,0,0)
+gui.button("rc5","center",0,0,1,1,"","craft")
+gui.color("rc5",0,0,0,0)
+gui.button("rc6","center",0,0,1,1,"","craft")
+gui.color("rc6",0,0,0,0)
+gui.button("rc7","center",0,0,1,1,"","craft")
+gui.color("rc7",0,0,0,0)
+gui.button("rc8","center",0,0,1,1,"","craft")
+gui.color("rc8",0,0,0,0)
+gui.button("rc9","center",0,0,1,1,"","craft")
+gui.color("rc9",0,0,0,0)
+gui.button("rc10","center",0,0,1,1,"","craft")
+gui.color("rc10",0,0,0,0)
+gui.button("rc11","center",0,0,1,1,"","craft")
+gui.color("rc11",0,0,0,0)
+gui.button("rc12","center",0,0,1,1,"","craft")
+gui.color("rc12",0,0,0,0)
+gui.button("rc13","center",0,0,1,1,"","craft")
+gui.color("rc13",0,0,0,0)
+gui.button("craft_cat0","center",0,0,1,1,"","craft_cat")
+gui.color("craft_cat0",0,0,0,0)
+gui.button("craft_cat1","center",0,0,1,1,"","craft_cat")
+gui.color("craft_cat1",0,0,0,0)
+gui.button("craft_cat2","center",0,0,1,1,"","craft_cat")
+gui.color("craft_cat2",0,0,0,0)
+gui.text("furn_title","center",0,0,(tu),"Furnace")
+gui.text("furn_hint","center",0,0,(tu),"Click to load. Shift-click loads all.")
+gui.button("fb_ore","center",0,0,1,1,"","furn")
+gui.color("fb_ore",0,0,0,0)
+gui.image("fi_ore","center",0,0,1,1,8)
+gui.text("fc_ore","center",0,0,(tu),"")
+gui.bind("fc_ore","furn_ore")
+gui.bar("furn_bar","center",0,0,1,1,"furn_prog")
+gui.color("furn_bar",0.95,0.95,0.95,1)
+gui.button("fb_out","center",0,0,1,1,"","furn")
+gui.color("fb_out",0,0,0,0)
+gui.image("fi_out","center",0,0,1,1,14)
+gui.text("fc_out","center",0,0,(tu),"")
+gui.bind("fc_out","furn_out")
+gui.button("fb_f1","center",0,0,1,1,"","furn")
+gui.color("fb_f1",0,0,0,0)
+gui.image("ff1","center",0,0,1,1,9)
+gui.button("fb_f2","center",0,0,1,1,"","furn")
+gui.color("fb_f2",0,0,0,0)
+gui.image("ff2","center",0,0,1,1,3)
+gui.button("fb_f3","center",0,0,1,1,"","furn")
+gui.color("fb_f3",0,0,0,0)
+gui.image("ff3","center",0,0,1,1,7)
+gui.button("fb_f4","center",0,0,1,1,"","furn")
+gui.color("fb_f4",0,0,0,0)
+gui.image("ff4","center",0,0,1,1,14)
+gui.text("furn_heat_l","center",0,0,(tu),"Fuel")
+gui.bar("furn_heat","center",0,0,1,1,"furn_fuel")
+gui.color("furn_heat",0.95,0.5,0.12,1)
+chest_ui_built = 0
+chest_ui_start()
+gui.hud()
+gui.close("inv")
+gui.menu("inv",true)
+inventory_ui_start()
+gui.hud()
+chat_built = 0
+chat_ui_start()
+gui.panel("pause_dim","center",0,0,1,1) gui.color("pause_dim",0,0,0,0.55) gui.layer("pause_dim",20)
+gui.panel("pause_box","center",0,0,1,1) gui.color("pause_box",0.11,0.14,0.17,0.96) gui.layer("pause_box",21)
+gui.text("pause_title","center",0,0,(pu*1.5),"Voxel Game") gui.color("pause_title",0.98,0.92,0.72,1) gui.layer("pause_title",22)
+gui.button("pause_resume","center",0,0,1,1,"Resume Game","pause_resume") gui.color("pause_resume",0.22,0.34,0.28,1) gui.layer("pause_resume",22)
+gui.button("pause_settings_btn","center",0,0,1,1,"Settings","pause_settings") gui.color("pause_settings_btn",0.18,0.25,0.31,1) gui.layer("pause_settings_btn",22)
+gui.button("pause_exit_btn","center",0,0,1,1,"Save & Quit Game","pause_quit_menu") gui.color("pause_exit_btn",0.48,0.16,0.16,1) gui.layer("pause_exit_btn",22)
+gui.text("pause_gscale_lbl","center",0,0,pu,"GUI Scale: 1.00x") gui.color("pause_gscale_lbl",0.86,0.92,0.95,1) gui.layer("pause_gscale_lbl",22)
+gui.bar("gscale_bar","center",0,0,240,14,"gscale") gui.color("gscale_bar",0.52,0.78,0.68,1) gui.layer("gscale_bar",22)
+gui.button("gscale_slider","center",0,0,240,22,"","noop") gui.color("gscale_slider",0.2,0.2,0.25,0.35) gui.layer("gscale_slider",23)
+gui.text("pause_fov_lbl","center",0,0,pu,"Field of View: 82") gui.color("pause_fov_lbl",0.86,0.92,0.95,1) gui.layer("pause_fov_lbl",22)
+gui.bar("fov_bar","center",0,0,240,14,"fov") gui.color("fov_bar",0.35,0.55,0.95,1) gui.layer("fov_bar",22)
+gui.button("fov_slider","center",0,0,240,22,"","noop") gui.color("fov_slider",0.2,0.2,0.25,0.35) gui.layer("fov_slider",23)
+gui.text("pause_lmin_lbl","center",0,0,pu,"Min Light: 0.06") gui.color("pause_lmin_lbl",0.86,0.92,0.95,1) gui.layer("pause_lmin_lbl",22)
+gui.bar("lmin_bar","center",0,0,240,14,"lmin") gui.color("lmin_bar",0.45,0.72,0.55,1) gui.layer("lmin_bar",22)
+gui.button("lmin_slider","center",0,0,240,22,"","noop") gui.color("lmin_slider",0.2,0.2,0.25,0.35) gui.layer("lmin_slider",23)
+gui.text("pause_lmax_lbl","center",0,0,pu,"Max Light: 1.00") gui.color("pause_lmax_lbl",0.86,0.92,0.95,1) gui.layer("pause_lmax_lbl",22)
+gui.bar("lmax_bar","center",0,0,240,14,"lmax") gui.color("lmax_bar",0.85,0.72,0.35,1) gui.layer("lmax_bar",22)
+gui.button("lmax_slider","center",0,0,240,22,"","noop") gui.color("lmax_slider",0.2,0.2,0.25,0.35) gui.layer("lmax_slider",23)
+gui.button("pause_settings_back","center",0,0,1,1,"Back","pause_settings_back") gui.color("pause_settings_back",0.22,0.26,0.30,1) gui.layer("pause_settings_back",22)
+show_pause_menu(0)
+gui.close("inv")
+gui.panel("wload_bg","center",0,0,1,1) gui.color("wload_bg",0.07,0.09,0.08,1) gui.layer("wload_bg",500)
+gui.panel("wload_card_b","center",0,0,1,1) gui.color("wload_card_b",0.55,0.49,0.38,1) gui.layer("wload_card_b",501)
+gui.panel("wload_card","center",0,0,1,1) gui.color("wload_card",0.11,0.13,0.11,0.98) gui.layer("wload_card",502)
+gui.text("wload_title","center",0,0,2,"Loading World") gui.color("wload_title",0.98,0.92,0.72,1) gui.layer("wload_title",503)
+gui.text("wload_sub","center",0,0,1,"Building terrain...") gui.color("wload_sub",0.84,0.88,0.78,1) gui.layer("wload_sub",503)
+gui.panel("wload_bar_bg","center",0,0,1,1) gui.color("wload_bar_bg",0.06,0.07,0.06,1) gui.layer("wload_bar_bg",503)
+gui.bar("wload_bar","center",0,0,260,14,"wload_p") gui.color("wload_bar",0.42,0.68,0.44,1) gui.layer("wload_bar",504)
+show_world_loading(0)
+gui.panel("death_black","center",0,0,screen.width(),screen.height())
+gui.color("death_black",0,0,0,0)
+gui.layer("death_black",1000)
+gui.text("death_title","center",-72,-18,3,"You Died")
+gui.color("death_title",1,1,1,0)
+gui.layer("death_title",1001)
+gui.show("death_black",0)
+gui.show("death_title",0)
+end
 function start()
 input.escape(1)
 hotbar_touch = input_device()=="touch"

@@ -1,15 +1,15 @@
--- Wild Carrot: a small flowering plant that seeds itself on grass, grows from
--- sprout (block 48) to flowering wild carrot (block 49), and is eaten by pigs.
--- Models 20 (sprout) and 21 (flowering). No per-plant table is kept: blocks in
--- the world are the source of truth, keeping the Lua table pool small.
+-- Wild Carrot: a small flowering plant that seeds itself on grass.
+-- Block 48 = baby wild carrot (sprout model 20): NOT edible and NOT pickable.
+-- Block 49 = mature wild carrot (flowering model 21): edible by pig/chicken/
+-- sheep (see scripts/plants.lua) and harvestable by the player for item 34.
+-- Baby carrots mature naturally near the player, and new babies seed
+-- themselves rarely on grass so animals have food while players still find
+-- mature carrots to pick.
 
 wild_carrot_checked_day = -1
-wc_nx = {0, 0, 0, 0}
-wc_ny = {0, 0, 0, 0}
-wc_nz = {0, 0, 0, 0}
-wc_nd = {99, 99, 99, 99}
-wc_nid = {0, 0, 0, 0}
-wc_n = 0
+wild_carrot_seed_t = 0
+wild_carrot_seed_radius = 14
+wild_carrot_seed_target = 10
 
 function wild_carrot_hash(ix, iz, seed)
   local x = ((ix % 997) + 997) % 997
@@ -23,12 +23,14 @@ end
 
 function wild_carrot_reset()
   wild_carrot_checked_day = -1
+  wild_carrot_seed_t = 8
   for s = 26, 29 do entity.remove(s) end
 end
 
 function wild_carrot_defs()
   block.define(48, 70, 150, 55, 0)
-  block.mining(48, 0, 0, 0, 1)
+  -- Baby carrots cannot be picked yet: unbreakable/unmineable.
+  block.mining(48, -1, 0, 0, 0)
   block.model(48, 20, -1)
   block.hitbox(48, 0, 4, 0, 4, 12, 8, 12)
   block.define(49, 95, 172, 78, 0)
@@ -87,15 +89,15 @@ function wild_carrot_populate_chunk(cx, cz)
   local placed = 0
   for gx = 0, 3 do
     for gz = 0, 3 do
-      if placed < 3 then
+      if placed < 4 then
         local ox = math.floor(wild_carrot_hash(cx * 4 + gx, cz * 4 + gz, seed + 131) * 4)
         local oz = math.floor(wild_carrot_hash(cx * 4 + gx, cz * 4 + gz, seed + 263) * 4)
         local tx = x0 + gx * 4 + ox
         local tz = z0 + gz * 4 + oz
         local chance = wild_carrot_hash(tx, tz, seed + 509)
-        if chance < 0.16 then
-          local top = voxel.top(tx, tz)
-          if top >= 2 and top <= 112 and voxel.get(tx, top, tz) == 2 and voxel.get(tx, top + 1, tz) == 0 then
+        if chance < 0.20 then
+          local top = world_top_at(tx, tz)
+          if top >= world_min_y + 2 and top <= world_max_y - 8 and voxel.get(tx, top, tz) == 2 and voxel.get(tx, top + 1, tz) == 0 then
             local id = 49
             if wild_carrot_hash(tx, tz, seed + 613) < 0.45 then id = 48 end
             if wild_carrot_place(tx, top + 1, tz, id) == 1 then
@@ -108,22 +110,21 @@ function wild_carrot_populate_chunk(cx, cz)
   end
 end
 
+-- Daily spread: a mature carrot may drop a baby carrot on a neighboring grass
+-- block; babies are matured by the faster seed/grow tick below.
 function wild_carrot_daily_growth(px, pz)
   local bx = math.floor(px)
   local bz = math.floor(pz)
   local r = 15
   local changes = 0
-  for tx = bx - r, bx + r do
-    for tz = bz - r, bz + r do
+  for tx = bx - r, bx + r, 4 do
+    for tz = bz - r, bz + r, 4 do
       if changes < 10 then
-        local top = voxel.top(tx, tz)
-        if top > 0 and top <= 112 then
+        local top = world_top_at(tx, tz)
+        if top > world_min_y and top <= world_max_y - 8 then
           local wy = top + 1
           local id = voxel.get(tx, wy, tz)
-          if id == 48 then
-            voxel.put(tx, wy, tz, 49, 0)
-            changes = changes + 1
-          elseif id == 49 and wild_carrot_hash(tx, tz, cactus_day + 193) < 0.035 then
+          if id == 49 and wild_carrot_hash(tx, tz, cactus_day + 193) < 0.05 then
             local dir = math.floor(wild_carrot_hash(tx, tz, cactus_day + 71) * 4)
             local nx = tx
             local nz = tz
@@ -131,7 +132,7 @@ function wild_carrot_daily_growth(px, pz)
             elseif dir == 1 then nx = nx - 1
             elseif dir == 2 then nz = nz + 1
             else nz = nz - 1 end
-            local ntop = voxel.top(nx, nz)
+            local ntop = world_top_at(nx, nz)
             if ntop == wy - 1 and voxel.get(nx, ntop, nz) == 2 and voxel.get(nx, ntop + 1, nz) == 0 then
               if wild_carrot_place(nx, ntop + 1, nz, 48) == 1 then
                 changes = changes + 1
@@ -144,74 +145,83 @@ function wild_carrot_daily_growth(px, pz)
   end
 end
 
-function wild_carrot_tick(px, pz)
-  wild_carrot_collect()
-  if mp and mp.in_game and not mp_world_host() then return end
-  if wild_carrot_checked_day ~= cactus_day then
-    wild_carrot_checked_day = cactus_day
-    wild_carrot_daily_growth(px, pz)
-  end
-end
-
--- Fill wc_n (up to 4) with the nearest wild carrots around x,y,z within maxd.
-function wild_carrot_find_near(x, y, z, maxd)
-  wc_n = 0
-  for k = 1, 4 do
-    wc_nd[k] = 99
-    wc_nx[k] = 0
-    wc_ny[k] = 0
-    wc_nz[k] = 0
-    wc_nid[k] = 0
-  end
-  local r = 10
-  if maxd < r then r = math.floor(maxd) end
-  local bx = math.floor(x)
-  local bz = math.floor(z)
-  local maxd2 = maxd * maxd
-  for tx = bx - r, bx + r do
-    for tz = bz - r, bz + r do
-      local top = voxel.top(tx, tz)
-      if top > 0 and top <= 112 then
+-- Every ~10 s near the player: mature up to 2 baby carrots into edible wild
+-- carrots, and if the local area has fewer than `target` carrots together,
+-- seed 1 new baby carrot at a random grass spot. Keeps a steady supply for
+-- animals without flooding the world.
+function wild_carrot_seed_tick(px, pz)
+  local bx = math.floor(px)
+  local bz = math.floor(pz)
+  local r = wild_carrot_seed_radius
+  local mature = 0
+  local baby = 0
+  local grown = 0
+  local seeds = {}
+  local seed_n = 0
+  for tx = bx - r, bx + r, 4 do
+    for tz = bz - r, bz + r, 4 do
+      local top = world_top_at(tx, tz)
+      if top > world_min_y and top <= world_max_y - 8 then
         local wy = top + 1
         local id = voxel.get(tx, wy, tz)
-        if id == 48 or id == 49 then
-          if math.abs(wy + 0.5 - y) <= 2.6 then
-            local dx = tx + 0.5 - x
-            local dz = tz + 0.5 - z
-            local d2 = dx * dx + dz * dz
-            if d2 <= maxd2 then
-              local pos = wc_n + 1
-              for k = 1, 4 do
-                if d2 < wc_nd[k] then pos = k break end
-              end
-              if pos <= 4 then
-                if wc_n < 4 then wc_n = wc_n + 1 end
-                local k = 4
-                while k > pos do
-                  wc_nd[k] = wc_nd[k - 1]
-                  wc_nx[k] = wc_nx[k - 1]
-                  wc_ny[k] = wc_ny[k - 1]
-                  wc_nz[k] = wc_nz[k - 1]
-                  wc_nid[k] = wc_nid[k - 1]
-                  k = k - 1
-                end
-                wc_nd[pos] = d2
-                wc_nx[pos] = tx
-                wc_ny[pos] = wy
-                wc_nz[pos] = tz
-                wc_nid[pos] = id
-              end
-            end
+        if id == 48 then
+          baby = baby + 1
+          if grown < 2 then
+            voxel.put(tx, wy, tz, 49, 0)
+            grown = grown + 1
+            mature = mature + 1
           end
+        elseif id == 49 then
+          mature = mature + 1
+        end
+      end
+    end
+  end
+  local total = mature + baby
+  if total < wild_carrot_seed_target - grown then
+    local want = 1
+    if total < 6 then want = 2 end
+    local tries = 0
+    while want > 0 and tries < 6 do
+      tries = tries + 1
+      local ang = random.range(0, 6.28318)
+      local rad = random.range(5, 13)
+      local sx = math.floor(px + math.cos(ang) * rad)
+      local sz = math.floor(pz + math.sin(ang) * rad)
+      local top = world_top_at(sx, sz)
+      if top >= world_min_y + 2 and top <= world_max_y - 8 and voxel.get(sx, top, sz) == 2 and voxel.get(sx, top + 1, sz) == 0 then
+        if wild_carrot_place(sx, top + 1, sz, 48) == 1 then
+          want = want - 1
         end
       end
     end
   end
 end
 
+function wild_carrot_tick(px, pz, dt)
+  wild_carrot_collect()
+  if mp and mp.in_game and not mp_world_host() then return end
+  if dt == nil then dt = 0.1 end
+  if wild_carrot_checked_day ~= cactus_day then
+    wild_carrot_checked_day = cactus_day
+    wild_carrot_daily_growth(px, pz)
+  end
+  wild_carrot_seed_t = wild_carrot_seed_t - dt
+  if wild_carrot_seed_t <= 0 then
+    wild_carrot_seed_t = 10
+    wild_carrot_seed_tick(px, pz)
+  end
+end
+
+-- Compatibility helpers. New animal code uses plants.lua's plant_find_near /
+-- plant_eat_at directly.
+function wild_carrot_find_near(x, y, z, maxd)
+  plant_find_near("pig", x, y, z, maxd)
+end
+
 function wild_carrot_eat(x, y, z)
-  local id = voxel.get(x, y, z)
-  if id ~= 48 and id ~= 49 then return 0 end
-  voxel.put(x, y, z, 0, 0)
-  return id
+  if voxel.get(x, y, z) ~= 49 then return 0 end
+  local pid = plant_eat_at(x, y, z)
+  if pid == PLANT_NONE then return 0 end
+  return 49
 end

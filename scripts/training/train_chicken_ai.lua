@@ -1,13 +1,17 @@
 api_version(2)
 set_mode("2d")
 
--- Chicken RL training meadow (2D). Uses the SAME 59-value observation layout and
+-- Chicken training meadow (2D). Uses the SAME 59-value observation layout and
 -- 8 continuous action channels as scripts/chickens.lua so the trained .pcnn
 -- transfers straight into the voxel world.
 --
+-- HUNGER: obs[1] is hunger/satiety 0..1 where 1 = FULL (100), 0 = starving.
+-- Wild carrots give +0.55; pecking grass tops up only to 0.65.
+-- Low hunger seeks plants / heads east (+X); full birds hang with the flock.
+--
 -- Observations:
 --  0 const 1
---  1 hunger 0..1   2 alert 0..1   3 night flag
+--  1 hunger (satiety 0..1, 1 = full)   2 alert 0..1   3 night flag
 --  4 sin(tod)   5 cos(tod)
 --  6 on grass   7 in water   8 shallow water here   9 grounded
 -- 10 horizontal speed / 4   11 deep water here
@@ -20,8 +24,9 @@ set_mode("2d")
 -- 28..32 player dx/24, dz/24, dist/24, speed/8, threat flag
 -- 33..35 third nearest chicken (dx/16, dz/16, dist/16)
 -- 36 pecking flag   37 sprinting flag   38 resting flag   39 night+close flag
--- 40..42 nearest water body vector (dx/24, dz/24, dist/24)   43 in-water flag
--- 44..45 fast phase sin/cos   46..47 slow wander phase sin/cos
+-- 40..42 nearest edible plant vector (dx/24, dz/24, dist/24); none = 0,0,1
+-- 43 near plant flag
+-- 44..45 fast phase sin/cos   46..47 slow wander phase sin/cos (0.35 rad/s)
 -- 48 water_time / 8 (continuous seconds in water, capped 1)
 -- 49 water_overstay 0..1 (after 1.2 s in water, saturates around 4.2 s)
 -- 50 panic level 0..1 (panic timer / 5 s)
@@ -32,11 +37,13 @@ set_mode("2d")
 -- 55 water_sleep_risk (in water * night/rest drive)
 -- 56..58 shore escape vector when in water (dx/24, dz/24, dist/24), else 0,0,0
 --
--- 8 actions: 0 move_x, 1 move_z, 2 sprint, 3 peck, 4 flap, 5 jump, 6 vocal, 7 rest
+-- 8 actions: 0 move_x, 1 move_z, 2 sprint, 3 peck/eat, 4 flap, 5 jump, 6 vocal, 7 rest
 
 WMIN = 6
 WMAX = 114
 BIRD_SLOTS = {13, 14, 15, 16}
+CARROT_COUNT = 10
+EAT_TICKS = 11
 SHALLOW_POOLS = {{x=36, z=44, r=8}, {x=86, z=82, r=8}}
 DEEP_LAKES = {{x=32, z=88, r=10}, {x=90, z=36, r=10}}
 
@@ -44,6 +51,12 @@ function clamp(v, lo, hi)
   if v < lo then return lo end
   if v > hi then return hi end
   return v
+end
+
+function h2(ix, iz)
+  local n = (ix * 37 + iz * 53 + 17) % 997
+  n = (n * 131 + 71) % 997
+  return n / 997.0
 end
 
 function water_info(x, z)
@@ -68,7 +81,6 @@ function water_info(x, z)
   w_type = 0
 end
 
--- Writes nearest shore relative vector into globals sx, sz, sd (in /16 units)
 function calc_shore_dir(x, z)
   sx = 0
   sz = 0
@@ -114,6 +126,37 @@ function calc_shore_dir(x, z)
   end
 end
 
+function reset_carrot(i)
+  bird_carrot_spawn = bird_carrot_spawn + 1
+  local n = i * 19 + bird_ep * 41 + bird_carrot_spawn * 137
+  for _ = 1, 14 do
+    local ang = h2(n, 13) * 360
+    local rad = 5 + h2(n, 31) * 19
+    local cx = bird_start_x + math.sin(ang) * rad
+    local cz = bird_start_z + math.cos(ang) * rad
+    if cx < WMIN + 2 then cx = WMIN + 2 elseif cx > WMAX - 2 then cx = WMAX - 2 end
+    if cz < WMIN + 2 then cz = WMIN + 2 elseif cz > WMAX - 2 then cz = WMAX - 2 end
+    local ok = 1
+    water_info(cx, cz)
+    if w_type ~= 0 then ok = 0 end
+    if bird_carrot_spawn > 12 then
+      for _, s in ipairs(BIRD_SLOTS) do
+        local dx = bird_x[s] - cx
+        local dz = bird_z[s] - cz
+        if dx * dx + dz * dz < 4 then ok = 0 end
+      end
+    end
+    if ok == 1 then
+      bird_cx[i] = cx
+      bird_cz[i] = cz
+      return
+    end
+    n = n + 13
+  end
+  bird_cx[i] = 60.5
+  bird_cz[i] = 60.5
+end
+
 function push_obs(s)
   local x = bird_x[s]
   local z = bird_z[s]
@@ -142,7 +185,6 @@ function push_obs(s)
   local sdx = sx
   local sdz = sz
   local sdist = sd
-  -- sort other birds by distance
   local order = {}
   local odist = {}
   for _, o in ipairs(BIRD_SLOTS) do
@@ -196,6 +238,28 @@ function push_obs(s)
     local nd = math.sqrt(odist[no])
     if nd < 5 then night_close = 1 end
   end
+
+  -- nearest active carrot (plant obs 40..43)
+  local near_plant = 0
+  local pldx, pldz, pld = 0, 0, 24
+  local best_c = 99999
+  local near_c = 0
+  for i = 1, CARROT_COUNT do
+    if bird_carrot_cd[i] <= 0 then
+      local dx = bird_cx[i] - x
+      local dz = bird_cz[i] - z
+      local d2 = dx * dx + dz * dz
+      if d2 < best_c then
+        best_c = d2
+        pldx = dx
+        pldz = dz
+        pld = math.sqrt(d2)
+      end
+      if bird_hunger[s] < 0.80 and d2 <= 1.6 * 1.6 then near_c = 1 end
+    end
+  end
+  if best_c >= 99999 then pldx = 0 pldz = 0 pld = 24 end
+  near_plant = near_c
 
   local nearest_d = 999
   if #order > 0 then nearest_d = math.sqrt(odist[order[1]]) end
@@ -281,31 +345,12 @@ function push_obs(s)
   ai.observe(s, ch, bird_sprinting[s]) ch = ch + 1
   ai.observe(s, ch, bird_resting[s]) ch = ch + 1
   ai.observe(s, ch, night_close) ch = ch + 1
-  -- nearest water body vector (filler / optional sensor)
-  local best_w = 999999
-  local bwx, bwz = 0, 0
-  for i = 1, #SHALLOW_POOLS do
-    local p = SHALLOW_POOLS[i]
-    local dx = p.x - x
-    local dz = p.z - z
-    local d2 = dx * dx + dz * dz
-    if d2 < best_w then best_w = d2 bwx = dx bwz = dz end
-  end
-  for i = 1, #DEEP_LAKES do
-    local p = DEEP_LAKES[i]
-    local dx = p.x - x
-    local dz = p.z - z
-    local d2 = dx * dx + dz * dz
-    if d2 < best_w then best_w = d2 bwx = dx bwz = dz end
-  end
-  if best_w > 100000 then best_w = 100000 end
-  local bwd = math.sqrt(best_w)
-  ai.observe(s, ch, clamp(bwx / 24, -1, 1)) ch = ch + 1
-  ai.observe(s, ch, clamp(bwz / 24, -1, 1)) ch = ch + 1
-  ai.observe(s, ch, clamp(bwd / 24, 0, 1)) ch = ch + 1
-  ai.observe(s, ch, in_water) ch = ch + 1
+  ai.observe(s, ch, clamp(pldx / 24, -1, 1)) ch = ch + 1
+  ai.observe(s, ch, clamp(pldz / 24, -1, 1)) ch = ch + 1
+  ai.observe(s, ch, clamp(pld / 24, 0, 1)) ch = ch + 1
+  ai.observe(s, ch, near_plant) ch = ch + 1
   local ph = bird_time * 55 + s * 137
-  local ph2 = bird_time * 10 + s * 53
+  local ph2 = bird_time * 0.35 + s * 53
   ai.observe(s, ch, math.sin(ph)) ch = ch + 1
   ai.observe(s, ch, math.cos(ph)) ch = ch + 1
   ai.observe(s, ch, math.sin(ph2)) ch = ch + 1
@@ -332,6 +377,7 @@ function reset_episode()
   bird_pz = 60
   bird_pspeed = 4
   bird_attack_t = 4.0 + ((bird_ep * 31) % 25) * 0.1
+  bird_carrot_spawn = 0
   local start_mode = bird_ep % 4
   local scx = 60
   local scz = 60
@@ -349,6 +395,8 @@ function reset_episode()
     bird_px = scx + 3.2
     bird_pz = scz + 3.2
   end
+  bird_start_x = scx
+  bird_start_z = scz
   local spread = 1.5 + ((bird_ep * 37) % 100) * 0.09
   for _, s in ipairs(BIRD_SLOTS) do
     local a = (s - 13) * 1.1 + bird_ep * 0.6
@@ -356,7 +404,7 @@ function reset_episode()
     bird_z[s] = scz + math.cos(a * 57.2958) * spread
     if bird_x[s] < WMIN + 1 then bird_x[s] = WMIN + 1 elseif bird_x[s] > WMAX - 1 then bird_x[s] = WMAX - 1 end
     if bird_z[s] < WMIN + 1 then bird_z[s] = WMIN + 1 elseif bird_z[s] > WMAX - 1 then bird_z[s] = WMAX - 1 end
-    bird_hunger[s] = 0.35
+    bird_hunger[s] = 0.18 + h2(s * 5 + bird_ep * 11, 71) * 0.72
     bird_spd[s] = 0
     bird_pecking[s] = 0
     bird_sprinting[s] = 0
@@ -365,9 +413,23 @@ function reset_episode()
     bird_panic[s] = 0
     bird_prev_fd[s] = 99
     bird_prev_sd[s] = 99
+    bird_prev_x[s] = bird_x[s]
+    bird_prev_cd[s] = 99
     bird_starved[s] = 0
+    bird_eat_t[s] = 0
+    bird_eat_i[s] = 0
+    bird_anchor_x[s] = bird_x[s]
+    bird_anchor_z[s] = bird_z[s]
+    bird_anchor_t[s] = 0
+    bird_turn_acc[s] = 0
+    bird_heading[s] = 999
     entity.place(s, bird_x[s], bird_z[s], 0)
     ai.model_reset(s)
+  end
+  bird_carrot_cd = {}
+  for i = 1, CARROT_COUNT do
+    bird_carrot_cd[i] = 0
+    reset_carrot(i)
   end
 end
 
@@ -384,7 +446,18 @@ function start()
   bird_panic = {}
   bird_prev_fd = {}
   bird_prev_sd = {}
+  bird_prev_x = {}
+  bird_prev_cd = {}
   bird_starved = {}
+  bird_eat_t = {}
+  bird_eat_i = {}
+  bird_anchor_x = {}
+  bird_anchor_z = {}
+  bird_anchor_t = {}
+  bird_turn_acc = {}
+  bird_heading = {}
+  bird_cx = {}
+  bird_cz = {}
 
   ai.rule(0, 0.8, "Peck grass")
   ai.rule(1, 0.8, "Flock together")
@@ -394,12 +467,14 @@ function start()
   ai.rule(5, -1.0, "Rest in daytime")
   ai.rule(6, 1.2, "Rest together at night")
   ai.rule(7, 0.3, "Approach flock")
-  ai.rule(8, 0.4, "Approach shore")
+  ai.rule(8, 1.2, "Seek food when hungry (east if none)")
   ai.rule(9, -18.0, "Do not starve")
   ai.rule(10, -14.0, "Do not linger or rest in water")
   ai.rule(11, -6.0, "Give flock mates space")
   ai.rule(12, 2.0, "Panic together away from player")
   ai.rule(13, -1.5, "Stay out of water")
+  ai.rule(14, 12.0, "Eat wild carrot")
+  ai.rule(15, -8.0, "Do not stay put or spin")
 
   for _, s in ipairs(BIRD_SLOTS) do
     ai.enable(s, 2)
@@ -451,6 +526,16 @@ function update(dt)
   end
   local night = 0
   if bird_tod >= 19 or bird_tod < 5 then night = 1 end
+
+  for i = 1, CARROT_COUNT do
+    if bird_carrot_cd[i] > 0 then
+      bird_carrot_cd[i] = bird_carrot_cd[i] - 1
+      if bird_carrot_cd[i] <= 0 then
+        bird_carrot_cd[i] = 0
+        reset_carrot(i)
+      end
+    end
+  end
 
   for _, s in ipairs(BIRD_SLOTS) do
     if bird_panic[s] > 0 then
@@ -507,8 +592,48 @@ function update(dt)
     if rest_cmd > 0.15 and w == 0 and panic_on == 0 then resting = 1 end
     local pecking = 0
     if peck_cmd > 0.15 and on_grass == 1 and resting == 0 and panic_on == 0 then pecking = 1 end
+
+    -- Timed plant eating (1.1 s); peck action triggers it when in reach.
+    local eating = 0
+    if bird_eat_t[s] > 0 then
+      if panic_on == 1 or w ~= 0 then
+        bird_eat_t[s] = 0
+      else
+        eating = 1
+        bird_eat_t[s] = bird_eat_t[s] - 1
+        if bird_eat_t[s] <= 0 then
+          local ci = bird_eat_i[s]
+          if ci >= 1 and ci <= CARROT_COUNT and bird_carrot_cd[ci] <= 0 then
+            local before = bird_hunger[s]
+            bird_hunger[s] = clamp(bird_hunger[s] + 0.55, 0, 1)
+            if before < 0.82 then ai.score(s, 14, 1.0) end
+            bird_carrot_cd[ci] = 100
+          end
+          bird_eat_t[s] = 0
+          bird_eat_i[s] = 0
+        end
+      end
+    elseif resting == 0 and panic_on == 0 and on_grass == 1 and peck_cmd > 0.15 and bird_hunger[s] < 0.82 then
+      local pick = 0
+      local best = 2.56
+      for i = 1, CARROT_COUNT do
+        if bird_carrot_cd[i] <= 0 then
+          local dx = bird_cx[i] - x
+          local dz = bird_cz[i] - z
+          local d2 = dx * dx + dz * dz
+          if d2 <= best then best = d2 pick = i end
+        end
+      end
+      if pick > 0 then
+        eating = 1
+        bird_eat_t[s] = EAT_TICKS
+        bird_eat_i[s] = pick
+      end
+    end
+
     local spd = 0
-    if resting == 0 and pecking == 0 then
+    local moved = 0
+    if eating == 0 and resting == 0 and pecking == 0 then
       local eff_sprint = sprint_cmd
       if panic_on == 1 and eff_sprint < 0.85 then eff_sprint = 0.85 end
       spd = 1.45 + eff_sprint * 1.4
@@ -516,7 +641,7 @@ function update(dt)
       z = z + mz * spd * dt
       if x < WMIN then x = WMIN elseif x > WMAX then x = WMAX end
       if z < WMIN then z = WMIN elseif z > WMAX then z = WMAX end
-      bird_hunger[s] = clamp(bird_hunger[s] + (0.04 + eff_sprint * 0.05) * dt, 0, 1)
+      moved = spd * mag
     end
     water_info(x, z)
     if w_type ~= 0 then
@@ -524,19 +649,68 @@ function update(dt)
     else
       bird_water_t[s] = 0
     end
-    if pecking == 1 and bird_hunger[s] > 0.02 then
-      local before = bird_hunger[s]
-      bird_hunger[s] = clamp(bird_hunger[s] - 0.10 * dt, 0, 1)
-      if bird_hunger[s] < before then ai.score(s, 0, dt) end
+    local drain = 0.0025
+    if sprint_cmd > 0.05 and eating == 0 and resting == 0 and pecking == 0 then drain = drain + sprint_cmd * 0.0025 end
+    if resting == 1 then drain = drain * 0.4 end
+    if eating == 0 then bird_hunger[s] = clamp(bird_hunger[s] - drain * dt, 0, 1) end
+
+    if eating == 0 and pecking == 1 then
+      -- pecking on grass raises hunger only to 0.65 (plants handled above)
+      if bird_hunger[s] < 0.65 then
+        local before = bird_hunger[s]
+        bird_hunger[s] = clamp(bird_hunger[s] + 0.0022 * dt, 0, 0.65)
+        if bird_hunger[s] > before then ai.score(s, 0, dt) end
+      end
     end
-    if bird_hunger[s] >= 0.999 and bird_starved[s] == 0 then
+    if bird_hunger[s] <= 0.05 and bird_starved[s] == 0 then
       bird_starved[s] = 1
       ai.score(s, 9, 1.0)
-    elseif bird_hunger[s] < 0.5 then
+    elseif bird_hunger[s] > 0.25 then
       bird_starved[s] = 0
     end
-    bird_spd[s] = spd * mag
+
+    local active = 0
+    if eating == 0 and resting == 0 and pecking == 0 then active = 1 end
+    if active == 1 then
+      local mdx = x - bird_anchor_x[s]
+      local mdz = z - bird_anchor_z[s]
+      local stepx = mx * spd * dt
+      local stepz = mz * spd * dt
+      local stepd = math.sqrt(stepx * stepx + stepz * stepz)
+      if stepd > 0.02 then
+        local ang = math.atan2(stepx, stepz)
+        if bird_heading[s] ~= 999 then
+          local da = ang - bird_heading[s]
+          while da > 3.14159 do da = da - 6.28318 end
+          while da < -3.14159 do da = da + 6.28318 end
+          local aa = math.abs(da)
+          bird_turn_acc[s] = bird_turn_acc[s] + da
+        end
+        bird_heading[s] = ang
+      end
+      bird_anchor_t[s] = bird_anchor_t[s] + dt
+      if bird_anchor_t[s] >= 4.0 then
+        local dd = math.sqrt(mdx * mdx + mdz * mdz)
+        if dd < 1.2 then ai.score(s, 15, 1.0 - dd / 1.2) end
+        local ta = bird_turn_acc[s]
+        if ta < 0 then ta = -ta end
+        if ta > 4.2 then ai.score(s, 15, clamp((ta - 4.2) / 3.5, 0, 1)) end
+        bird_anchor_x[s] = x
+        bird_anchor_z[s] = z
+        bird_anchor_t[s] = 0
+        bird_turn_acc[s] = 0
+      end
+    else
+      bird_anchor_x[s] = x
+      bird_anchor_z[s] = z
+      bird_anchor_t[s] = 0
+      bird_turn_acc[s] = 0
+      bird_heading[s] = 999
+    end
+
+    bird_spd[s] = moved
     bird_pecking[s] = pecking
+    if eating == 1 then bird_pecking[s] = 1 end
     bird_sprinting[s] = 0
     if sprint_cmd > 0.3 then bird_sprinting[s] = 1 end
     bird_resting[s] = resting
@@ -577,13 +751,33 @@ function update(dt)
     if delta_f > 0.5 then delta_f = 0.5 end
     if delta_f > 0 and nd < 90 and nd > 1.8 then ai.score(s, 7, delta_f) end
     bird_prev_fd[s] = nd
-    calc_shore_dir(x, z)
-    local shore_d = sd
-    if in_water == 0 then shore_d = 0 end
-    local delta_s = bird_prev_sd[s] - shore_d
-    if delta_s > 0.5 then delta_s = 0.5 end
-    if delta_s > 0 and in_water == 1 then ai.score(s, 8, delta_s) end
-    bird_prev_sd[s] = shore_d
+
+    -- Food seeking: approach nearest carrot when hungry, else drift east.
+    local cd = 99
+    for i = 1, CARROT_COUNT do
+      if bird_carrot_cd[i] <= 0 then
+        local dx = bird_cx[i] - x
+        local dz = bird_cz[i] - z
+        local d = math.sqrt(dx * dx + dz * dz)
+        if d < cd then cd = d end
+      end
+    end
+    if cd > 99 then cd = 99 end
+    if night == 0 and bird_hunger[s] < 0.72 then
+      local delta_c = bird_prev_cd[s] - cd
+      if delta_c > 0.5 then delta_c = 0.5 end
+      if cd < 99 and delta_c > 0 then ai.score(s, 8, delta_c) end
+      if cd >= 99 then
+        local dxp = x - bird_prev_x[s]
+        if dxp > 0 then ai.score(s, 8, math.min(dxp, 0.3)) end
+      end
+    elseif night == 0 and bird_hunger[s] >= 0.85 then
+      local delta_c = bird_prev_cd[s] - cd
+      if delta_c > 0.5 then delta_c = 0.5 end
+      if delta_c > 0 then ai.score(s, 8, -delta_c) end
+    end
+    bird_prev_cd[s] = cd
+    bird_prev_x[s] = x
 
     if nd < 99 then
       local band = clamp(1 - math.abs(nd - 2.0) / 2.0, 0, 1)

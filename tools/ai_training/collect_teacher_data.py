@@ -8,14 +8,19 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
-from animal_teachers import teacher_pig, teacher_chicken  # noqa: E402
+from animal_teachers import teacher_pig, teacher_chicken, teacher_sheep  # noqa: E402
 
 sys.path.insert(0, "/home/albert/Work/pinecone-engine/editor")
 import pinecone_ai as pa  # noqa: E402
 
 
 def collect(kind, script, episodes, steps, out_path):
-    teacher = teacher_pig if kind == "pig" else teacher_chicken
+    if kind == "pig":
+        teacher = teacher_pig
+    elif kind == "sheep":
+        teacher = teacher_sheep
+    else:
+        teacher = teacher_chicken
     proc = subprocess.Popen(
         ["pinecone-script", "ai-serve", script, "--bind", "127.0.0.1:0", "--lockstep"],
         stdout=subprocess.PIPE,
@@ -71,7 +76,7 @@ def collect(kind, script, episodes, steps, out_path):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["pig", "chicken"])
+    ap.add_argument("kind", choices=["pig", "chicken", "sheep"])
     ap.add_argument("--episodes", type=int, default=80)
     ap.add_argument("--steps", type=int, default=200)
     ap.add_argument("--out", required=True)
