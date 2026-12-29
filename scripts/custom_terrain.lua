@@ -12,7 +12,7 @@ tt_world_top = 899
 tt_gen_active = false
 tt_pine_active = false
 tt_pine_sea = 60
-tt_pine_top = 449
+tt_pine_top = 264
 tt_pine_min = 2
 tt_pine_seed = 1
 
@@ -229,16 +229,22 @@ function tt_hash(ix, iz, seed)
 end
 
 function tt_noise(x, z, seed)
+ local t = tt_rand
  local ix = math.floor(x)
  local iz = math.floor(z)
  local fx = x - ix
  local fz = z - iz
  local ux = fx * fx * (3.0 - 2.0 * fx)
  local uz = fz * fz * (3.0 - 2.0 * fz)
- local n00 = tt_hash(ix, iz, seed)
- local n10 = tt_hash(ix + 1, iz, seed)
- local n01 = tt_hash(ix, iz + 1, seed)
- local n11 = tt_hash(ix + 1, iz + 1, seed)
+ local sx = (ix % 1024) * 131
+ local sx1 = ((ix + 1) % 1024) * 131
+ local sz = (iz % 1024) * 197
+ local sz1 = ((iz + 1) % 1024) * 197
+ local ss = (seed % 1024) * 257
+ local n00 = t[(sx + sz + ss) % 1024]
+ local n10 = t[(sx1 + sz + ss) % 1024]
+ local n01 = t[(sx + sz1 + ss) % 1024]
+ local n11 = t[(sx1 + sz1 + ss) % 1024]
  local nx0 = n00 + (n10 - n00) * ux
  local nx1 = n01 + (n11 - n01) * ux
  return (nx0 + (nx1 - nx0) * uz) * 2.0 - 1.0
@@ -270,13 +276,53 @@ end
 tt_gen_cfg = nil
 tt_gen_seed = 1
 tt_gen_nc0 = 0.0
+tt_c_top_y = 100
+tt_c_min_y = 20
+tt_c_max_y = 40
+tt_c_floor_depth = 40
+tt_c_fc = 0.0059
+tt_c_fo = 0.0042
+tt_c_fe = 0.0178
+tt_c_fr = 0.0227
+tt_c_fi = 0.0069
+tt_c_ft = 0.025
+tt_c_fv = 0.025
+tt_c_od = 1.0
+tt_c_dod = 1.0
 
 function tt_prepare_generator(cfg, seed)
  tt_build_rand()
  tt_gen_cfg = tt_copy_config(cfg)
+ local c = tt_gen_cfg
  tt_gen_seed = seed % 990000
- local fc = tt_gen_cfg.continents_scale / 22.0
- tt_gen_nc0 = tt_fbm(48.0 * fc + 13.1, 48.0 * fc - 7.3, tt_gen_seed + 101, 2)
+ local sea = tt_sea
+ local top_y = c.top_y
+ if top_y < 61 then top_y = 61 end
+ if top_y > tt_world_max then top_y = tt_world_max end
+ local max_y = top_y - sea
+ if max_y < 1 then max_y = 1 end
+ local min_y = c.min_y
+ if min_y < tt_world_min then min_y = tt_world_min end
+ if min_y > sea then min_y = sea end
+ if min_y >= top_y then min_y = top_y - 1 end
+ local floor_depth = sea - min_y
+ if floor_depth < 0 then floor_depth = 0 end
+ if floor_depth > sea - tt_world_min then floor_depth = sea - tt_world_min end
+ tt_c_top_y = top_y
+ tt_c_min_y = min_y
+ tt_c_max_y = max_y
+ tt_c_floor_depth = floor_depth
+ local h_stretch = 1.0 + math.max(0.0, (max_y - 40.0) / 120.0)
+ tt_c_fc = (c.continents_scale / 22.0) / h_stretch
+ tt_c_fo = c.ocean_scale / 26.0
+ tt_c_fe = (c.erosion_scale / 18.0) / h_stretch
+ tt_c_fr = (c.ridge_scale / 16.0) / h_stretch
+ tt_c_fi = c.island_scale / 16.0
+ tt_c_ft = c.temperature_scale / 10.0
+ tt_c_fv = c.vegetation_scale / 10.0
+ tt_c_od = tt_clamp(-c.ocean_depth / 0.22, 0.05, 3.0)
+ tt_c_dod = tt_clamp(-c.deep_ocean_depth / 0.45, 0.05, 3.0)
+ tt_gen_nc0 = tt_fbm(48.0 * tt_c_fc + 13.1, 48.0 * tt_c_fc - 7.3, tt_gen_seed + 101, 2)
 end
 
 -- Pure Lua heightmap callback for world.generator("custom_height").
@@ -285,38 +331,26 @@ function custom_height(x, z)
  local cfg = tt_gen_cfg
  local seed = tt_gen_seed
  local sea = tt_sea
- local top_y = cfg.top_y
- if top_y < 61 then top_y = 61 end
- if top_y > tt_world_max then top_y = tt_world_max end
- local max_y = top_y - sea
- if max_y < 1 then max_y = 1 end
- -- Lowest terrain/cave height (y); sea level stays 60 and -50 is the bottom of the world.
- local min_y = cfg.min_y
- if min_y < tt_world_min then min_y = tt_world_min end
- if min_y > sea then min_y = sea end
- if min_y >= top_y then min_y = top_y - 1 end
- local floor_depth = sea - min_y
- if floor_depth < 0 then floor_depth = 0 end
- if floor_depth > sea - tt_world_min then floor_depth = sea - tt_world_min end
- local fc = cfg.continents_scale / 22.0
+ local max_y = tt_c_max_y
+ local min_y = tt_c_min_y
+ local floor_depth = tt_c_floor_depth
+ local fc = tt_c_fc
  local nc = tt_fbm(x * fc + 13.1, z * fc - 7.3, seed + 101, 2)
  nc = nc - tt_gen_nc0 + 0.66
  local rc = cfg.ocean_offset + tt_cont_spline(math.abs(nc))
  rc = tt_clamp(rc, -1.2, 1.6)
 
  if rc < -0.2 then
-  local ofn = tt_noise(x * cfg.ocean_scale / 26.0 - 9.2, z * cfg.ocean_scale / 26.0 + 4.4, seed + 307) * 1.8
+  local ofn = tt_noise(x * tt_c_fo - 9.2, z * tt_c_fo + 4.4, seed + 307) * 1.8
   local deep_t = tt_smooth(-0.25, -0.75, rc)
-  local od = tt_clamp(-cfg.ocean_depth / 0.22, 0.05, 3.0)
-  local dod = tt_clamp(-cfg.deep_ocean_depth / 0.45, 0.05, 3.0)
-  local depth = tt_lerp(0.32 * od, dod, deep_t) * (1.0 + 0.16 * ofn)
+  local depth = tt_lerp(0.32 * tt_c_od, tt_c_dod, deep_t) * (1.0 + 0.16 * ofn)
   depth = tt_clamp(depth, 0.05, 1.25)
   local hab = -floor_depth * depth
   if cfg.islands and deep_t > 0.05 then
-   local isl = tt_noise(x * cfg.island_scale / 16.0 + 5.7, z * cfg.island_scale / 16.0 - 3.1, seed + 211) * 1.8
+   local isl = tt_noise(x * tt_c_fi + 5.7, z * tt_c_fi - 3.1, seed + 211) * 1.8
    local im = tt_smooth(0.45, 0.78, isl)
    if im > 0.0 then
-    local fr = cfg.ridge_scale / 11.0
+    local fr = tt_c_fr
     local rn = tt_noise(x * fr - 4.2, z * fr + 8.6, seed + 59) * 1.8
     local ridge = 1.0 - math.min(1.0, math.abs(rn) * 1.7)
     ridge = ridge * ridge
@@ -331,11 +365,11 @@ function custom_height(x, z)
   return h
  end
 
- local fe = cfg.erosion_scale / 14.0
+ local fe = tt_c_fe
  local e = tt_noise(x * fe + 3.7, z * fe - 1.9, seed + 41) * 1.8
- local fr = cfg.ridge_scale / 11.0
+ local fr = tt_c_fr
  local rn = tt_noise(x * fr - 4.2, z * fr + 8.6, seed + 59) * 1.8
- local ridge = 1.0 - math.min(1.0, math.abs(rn) * 1.7)
+ local ridge = 1.0 - math.min(1.0, math.abs(rn) * 1.3)
  ridge = ridge * ridge
  local inland = tt_smooth(-0.05, 0.55, rc)
  local coast = tt_smooth(-0.2, 0.05, rc)
@@ -354,14 +388,16 @@ function custom_height(x, z)
   base = base * (1.0 - 0.35 * skew)
   hills = hills * (1.0 - 0.5 * skew)
  end
- local raw = base + hills * 0.5 + mount * 0.80
+ local raw = base + hills * 0.5 + mount * 0.58
  raw = raw * cfg.vertical_scale + cfg.elevation_boost * inland * inland * 0.22 * (0.4 + mount)
  if cfg.jungle_pillars and inland > 0.3 then
-  local temp = tt_noise(x * cfg.temperature_scale / 10.0 + 1.1, z * cfg.temperature_scale / 10.0 - 2.3, seed + 71) * 1.8 + cfg.temperature_offset
-  local veg = tt_noise(x * cfg.vegetation_scale / 10.0 - 4.4, z * cfg.vegetation_scale / 10.0 + 6.2, seed + 83) * 1.8 + cfg.vegetation_offset
-  if temp > 0.25 and veg > 0.25 then
-   local pn = tt_noise(x * 0.09 + 7.7, z * 0.09 + 1.3, seed + 131) * 1.8
-   raw = raw + 0.18 * tt_smooth(0.5, 0.85, pn) * inland
+  local temp = tt_noise(x * tt_c_ft + 1.1, z * tt_c_ft - 2.3, seed + 71) * 1.8 + cfg.temperature_offset
+  if temp > 0.25 then
+   local veg = tt_noise(x * tt_c_fv - 4.4, z * tt_c_fv + 6.2, seed + 83) * 1.8 + cfg.vegetation_offset
+   if veg > 0.25 then
+    local pn = tt_noise(x * 0.09 + 7.7, z * 0.09 + 1.3, seed + 131) * 1.8
+    raw = raw + 0.18 * tt_smooth(0.5, 0.85, pn) * inland
+   end
   end
  end
  raw = tt_clamp(raw, 0.0, 1.0)
@@ -381,7 +417,7 @@ function tt_prepare_pine(seed)
  tt_pine_active = true
  tt_gen_active = true
  tt_gen_cfg = tt_default_config()
- tt_gen_cfg.top_y = 450
+ tt_gen_cfg.top_y = 280
  tt_gen_cfg.min_y = 0
 end
 
@@ -403,33 +439,47 @@ function pine_height(x, z)
  c = c + 2.0 * (1.0 - tt_smooth(40.0, 360.0, dc))
  local shore_t = tt_smooth(-0.38, 0.12, c)   -- 0 deep ocean .. 1 coast/inland
  local land_t = tt_smooth(0.02, 1.15, c)      -- 0 shoreline .. 1 far inland
- -- Ocean floor: smooth shelf near shore, deep basin further out.
- local od = 0.5 + 0.5 * tt_noise(x / 230.0 + 2.3, z / 230.0 - 8.8, seed + 211)
- local depth = 9.0 + 29.0 * od
- depth = depth * (0.35 + 0.65 * (1.0 - shore_t))
- local ocean_e = -depth * (1.0 - shore_t)
+ -- Ocean floor: smooth shelf near shore, deep basin further out (skip when inland >= 1.0).
+ local ocean_e = 0.0
+ if shore_t < 1.0 then
+  local od = 0.5 + 0.5 * tt_noise(x / 230.0 + 2.3, z / 230.0 - 8.8, seed + 211)
+  local depth = 9.0 + 29.0 * od
+  depth = depth * (0.35 + 0.65 * (1.0 - shore_t))
+  ocean_e = -depth * (1.0 - shore_t)
+ end
+ if land_t <= 0.0 then
+  local h = math.floor(sea + ocean_e)
+  if h < tt_pine_min then h = tt_pine_min end
+  if h > tt_pine_top then h = tt_pine_top end
+  return h
+ end
  -- Rolling lowlands and coastal plains (stretched hills).
  local h1 = tt_noise(x / 145.0 + 5.1, z / 145.0 + 3.3, seed + 307)
  local h2 = tt_noise(x / 67.0 - 2.7, z / 67.0 + 8.1, seed + 401)
  local plain = 0.5 + 0.5 * (h1 * 0.62 + h2 * 0.38)
  local base = land_t * (4.0 + 21.0 * plain)
- -- Mountain ranges: long belts of ridged noise.
- local bn = tt_noise(x / 250.0 + 13.7, z / 250.0 - 6.1, seed + 503) * 1.5
- local belt = tt_smooth(0.02, 0.78, bn)
- belt = belt * tt_smooth(0.10, 0.72, c)
- local r1 = 1.0 - math.abs(tt_noise(x / 112.0 + 4.2, z / 112.0 - 8.6, seed + 601) * 1.8)
- if r1 < 0 then r1 = 0 end
- r1 = r1 * r1
- local r2 = 1.0 - math.abs(tt_noise(x / 53.0 - 3.4, z / 53.0 + 7.9, seed + 701) * 1.8)
- if r2 < 0 then r2 = 0 end
- r2 = r2 * r2
- local mount = belt * (0.60 * r1 + 0.40 * r2)
- local uphill = 420.0 * mount * (0.45 + 0.55 * belt)
- -- Plateaus / mesas: flat tops with sharp step edges in the low/mid lands.
- local pn = tt_noise(x / 205.0 + 9.1, z / 205.0 - 4.6, seed + 809) * 1.8
- local pl = tt_smooth(0.48, 0.58, pn)
- local plevel = 66.0 + 48.0 * (0.5 + 0.5 * tt_noise(x / 430.0 + 1.9, z / 430.0 - 5.3, seed + 907))
- plevel = plevel + 1.4 * tt_noise(x / 24.0 + 2.2, z / 24.0 - 7.4, seed + 911)
+ -- Mountain ranges: broad belts of gentler ridged noise (skip ridge octaves outside belts).
+ local uphill = 0.0
+ local bn = tt_noise(x / 380.0 + 13.7, z / 380.0 - 6.1, seed + 503) * 1.5
+ local belt = tt_smooth(0.05, 0.82, bn) * tt_smooth(0.10, 0.72, c)
+ if belt > 0.0 then
+  local r1 = 1.0 - math.abs(tt_noise(x / 240.0 + 4.2, z / 240.0 - 8.6, seed + 601) * 1.35)
+  if r1 < 0 then r1 = 0 end
+  r1 = r1 * r1
+  local r2 = 1.0 - math.abs(tt_noise(x / 115.0 - 3.4, z / 115.0 + 7.9, seed + 701) * 1.35)
+  if r2 < 0 then r2 = 0 end
+  r2 = r2 * r2
+  local mount = belt * (0.65 * r1 + 0.35 * r2)
+  uphill = 185.0 * mount * (0.45 + 0.55 * belt)
+ end
+ -- Plateaus / mesas: broad gentle slopes up to flat-topped highlands (skip plevel when pl == 0).
+ local pn = tt_noise(x / 240.0 + 9.1, z / 240.0 - 4.6, seed + 809) * 1.8
+ local pl = tt_smooth(0.36, 0.64, pn)
+ local plevel = 0.0
+ if pl > 0.0 then
+  plevel = 34.0 + 26.0 * (0.5 + 0.5 * tt_noise(x / 430.0 + 1.9, z / 430.0 - 5.3, seed + 907))
+  plevel = plevel + 1.4 * tt_noise(x / 24.0 + 2.2, z / 24.0 - 7.4, seed + 911)
+ end
  local rel = ocean_e + base * (1.0 - 0.25 * pl) + uphill * (1.0 - 0.55 * pl) + pl * plevel * land_t
  local h = math.floor(sea + rel)
  if h < tt_pine_min then h = tt_pine_min end

@@ -368,19 +368,7 @@ function mp_menu_tick()
   menu_ui.phase=4
   -- Seed used when creating a room. Pinecone restores the server's terrain for returning rooms.
   menu_ui.seed=48271
-  boot_world()
-  player.freeze(0)
-  net.own(0,-1)
-  net.on(0,"chicken_hit")
-  net.on(1,"chicken_drop")
-  net.on(2,"mp_torch")
-  net.on(3,"mp_door")
-  net.on(4,"pig_hit")
-  net.on(5,"pig_drop")
-  if mp.unsaved then
-   gui.say("mp_world_status","Could not save the server list.")
-   gui.show("mp_world_status",1)
-  end
+  scene.go(2)
  end
 end
 
@@ -410,6 +398,7 @@ function mp_update_world()
    close_hotbar_picker()
    for seat in pairs(mp.remotes) do entity.remove(64+seat) end
    for i=1,16 do mp_tag_hide(i) end
+   for s=ANIMAL_SLOT_MIN,ANIMAL_SLOT_MAX do animal_head_has_tgt[s]=0 end
    mp.remotes={}
    mp.tags={}
    if mp.address then save.write(0,mp_server_slot(mp.address)) end

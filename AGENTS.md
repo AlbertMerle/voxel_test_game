@@ -12,9 +12,16 @@ this folder is already running (see `.mcp.json`); it reads and writes only insid
      `pinecone_examples` returns working games to start from.
 2. **Write Lua-style scripts**: `.lua` files in `scripts/`, first line `api_version(2)`, then `set_mode("2d")` (or
    `"mesh"`, `"voxel"`), `function start()` and `function update(dt)`. The older PINEAPI v1 syntax is only for old files.
-3. **Check before you say it works**: `pinecone_check` (the real compiler) and `pinecone_lint`; turn errors into fixes
-   with `pinecone_explain`. After every edit run `pinecone_debug_game` (it compiles and plays the game and tells you the line, the call and the right usage for each error; repeat until `ok` is true). Then look at it: `pinecone_test_game`, `pinecone_preview_model`, `pinecone_preview_texture`
-   show the result in the editor window.
+3. **Mandatory Verification Gate — NEVER stop on a failing run or after only testing the title screen!**
+   - The title screen (`scripts/scenes/title.lua`, **Scene 1**) and the 3D world (`scripts/scenes/world.lua`, **Scene 2**) are separate scenes.
+   - Before finishing ANY script/asset edit, ALL of the following MUST pass with zero errors:
+     1. `pinecone_check` on `scripts/voxel_world.lua` (`ok == true`).
+     2. **Container 3D-world smoke test**: `pinecone_smoke_test(path="scripts/voxel_world.lua", scene=2, ticks=600)` (runs on **Scene 2 = live 3D world**, NOT the title screen!) with zero errors, `peak_entities > 0`, and finite coordinates.
+     3. **Container title-screen smoke test**: `pinecone_smoke_test(path="scripts/voxel_world.lua", scene=1, ticks=120)` with zero errors.
+     4. **CLI headless 3D-world smoke test**: `pinecone-script smoke-test scripts/voxel_world.lua --scene 2 --ticks 600 --json` (`ok == true`, `peak_entities > 0`).
+     5. `pinecone_debug_game` (`ok == true`, `draw_errors == 0`, `over_budget == null`).
+   - Do NOT claim anything works or stop until every single check above passes. Turn errors into fixes with `pinecone_explain` and re-run until clean.
+   - Note: Pinecone `ai.*` calls (`ai.enable`, `ai.model`, `ai.observe`, `ai.infer`, `ai.action`) strictly require slot **`0..31`** (only `entity.*` allows `0..254`).
 4. **Assets** go in `models/`, `textures/` and `sounds/`: `pinecone_build_model`, `pinecone_paint_texture`,
    `pinecone_import_audio`. Budgets: 6,000 triangles per model, 30,000 triangles and 200 draw calls per frame.
 5. If the API cannot do what is asked, say so. Do not invent a call.

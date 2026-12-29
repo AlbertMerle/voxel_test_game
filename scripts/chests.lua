@@ -38,7 +38,7 @@ function chest_relayout()
     gui.text_scale("chest_header", tu)
     gui.place("chest_page_btn", "center", 174 * iu, 128 * iu)
     gui.size("chest_page_btn", 84 * iu, 22 * iu)
-    gui.text_scale("chest_page_btn", math.max(0.75, tu * 0.85))
+    gui.text_scale("chest_page_btn", math.max(1.05, tu * 0.9))
 end
 
 function chest_get_or_create(x, y, z)

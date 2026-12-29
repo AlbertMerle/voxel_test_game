@@ -5,27 +5,28 @@
 --
 -- HUNGER / SATIETY MODEL
 --   Each animal keeps a hunger meter 0..1 where 1 = 100% FULL and 0 = starving.
---   - Activity slowly LOWERS hunger (animal_hunger_drain).
---   - Grazing grass raises it only up to 0.65 (animal_grass_cap); grass keeps
---     animals alive but never fully satisfies them.
---   - Eating a plant raises hunger by that species' plant gain (e.g. wild
---     carrot: pig +0.65, chicken +0.55, sheep +0.60), up to 1.0.
---   - Hunger NEVER damages health or kills an animal. It only changes the AI's
---     food-seeking drive: low hunger -> look for plants / drift east (+X) to
---     find food; full hunger (100) -> no food-seeking, hang out with the group.
+--   - Standing/idle slowly drains hunger (animal_hunger_drain).
+--   - Walking drains significantly more hunger (animal_walk_drain).
+--   - Sprinting drains even more hunger (animal_sprint_drain).
+--   - Animals start seeking food when hunger <= 0.35 (ANIMAL_HUNGRY_THRESH).
+--   - Pigs and sheep eat wild carrots (+0.60 pig, +0.55 sheep) and can graze
+--     grass very slowly up to 0.45.
+--   - Chickens DO NOT eat carrots; they peck at the ground (+0.18 per timed
+--     1.0 s peck bout, up to 0.75).
+--   - Hunger NEVER damages health or kills an animal.
 --
 -- PLANT -> ANIMALS THAT CAN EAT IT (mature edible stage only)
---   wild_carrot (block 49, item 34): pig, chicken, sheep
+--   wild_carrot (block 49, item 34): pig, sheep
 --   baby wild carrot (block 48) is a plant but NOT edible yet and not pickable.
 --
 -- ANIMAL -> DIET / HUNGER SOURCES
---   pig     : wild_carrot (+0.65), grass graze (up to 0.65)
---   chicken : wild_carrot (+0.55), grass peck  (up to 0.65)
---   sheep   : wild_carrot (+0.60), grass graze (up to 0.65)
---   (future carnivores: add a "prey" entry and use the same hunger meter)
+--   pig     : wild_carrot (+0.60), grass graze (up to 0.45)
+--   sheep   : wild_carrot (+0.55), grass graze (up to 0.45)
+--   chicken : ground peck (+0.18 per 1.0 s peck, up to 0.75) — no carrots
 
 PLANT_NONE = 0
 PLANT_WILD_CARROT = 1
+ANIMAL_HUNGRY_THRESH = 0.35
 
 plant_name = { "Wild Carrot" }
 plant_block = { 49 }        -- mature, edible block id (0 = none)
@@ -34,14 +35,14 @@ plant_item = { 34 }         -- harvested item id
 
 -- Readable plant table: which animals may eat each plant.
 plant_edible_by = {
-  wild_carrot = "pig, chicken, sheep"
+  wild_carrot = "pig, sheep"
 }
 
 -- Readable animal table: foods and hunger recovery.
 animal_diet = {
-  pig = "eats wild_carrot (+0.65) and grazes grass (up to 0.65); hunger drains 0.0022/s (+0.0025/s sprinting)",
-  chicken = "eats wild_carrot (+0.55) and pecks grass (up to 0.65); hunger drains 0.0025/s (+0.0025/s sprinting)",
-  sheep = "eats wild_carrot (+0.60) and grazes grass (up to 0.65); hunger drains 0.0020/s (+0.0020/s sprinting)"
+  pig = "eats wild_carrot (+0.60) and grazes grass (up to 0.45); seeks food at <= 0.35",
+  sheep = "eats wild_carrot (+0.55) and grazes grass (up to 0.45); seeks food at <= 0.35",
+  chicken = "pecks ground (+0.18 per 1.0 s peck, up to 0.75); does not eat carrots; seeks food at <= 0.35"
 }
 
 function plant_id_for_block(id)
@@ -51,49 +52,66 @@ end
 
 function plant_can_eat(species, pid)
   if pid == PLANT_WILD_CARROT then
-    if species == "pig" or species == "chicken" or species == "sheep" then return 1 end
+    if species == "pig" or species == "sheep" then return 1 end
   end
   return 0
 end
 
 function plant_gain(species, pid)
   if pid == PLANT_WILD_CARROT then
-    if species == "pig" then return 0.65 end
-    if species == "chicken" then return 0.55 end
-    if species == "sheep" then return 0.60 end
+    if species == "pig" then return 0.60 end
+    if species == "sheep" then return 0.55 end
   end
   return 0
 end
 
+-- Idle basal hunger drain (per second).
 function animal_hunger_drain(species)
-  if species == "pig" then return 0.0022 end
-  if species == "chicken" then return 0.0025 end
-  if species == "sheep" then return 0.0020 end
-  return 0.0022
+  if species == "pig" then return 0.0008 end
+  if species == "chicken" then return 0.0009 end
+  if species == "sheep" then return 0.0007 end
+  return 0.0008
 end
 
+-- Extra hunger drain while walking (scaled by normalized walk speed 0..1).
+function animal_walk_drain(species)
+  if species == "pig" then return 0.0055 end
+  if species == "chicken" then return 0.0060 end
+  if species == "sheep" then return 0.0050 end
+  return 0.0055
+end
+
+-- Extra hunger drain while sprinting (scaled by sprint 0..1).
 function animal_sprint_drain(species)
-  if species == "pig" then return 0.0025 end
-  if species == "chicken" then return 0.0025 end
-  if species == "sheep" then return 0.0020 end
-  return 0.0022
+  if species == "pig" then return 0.0065 end
+  if species == "chicken" then return 0.0070 end
+  if species == "sheep" then return 0.0060 end
+  return 0.0065
 end
 
+-- Passive grass grazing gain per second for pigs/sheep.
 function animal_grass_gain(species)
-  if species == "pig" then return 0.0018 end
-  if species == "chicken" then return 0.0022 end
-  if species == "sheep" then return 0.0016 end
-  return 0.0018
+  if species == "pig" then return 0.0040 end
+  if species == "sheep" then return 0.0040 end
+  return 0
 end
 
 function animal_grass_cap()
-  return 0.65
+  return 0.45
 end
 
--- Eating animation duration (seconds): pig/chicken clips are 1.1 s; sheep eat
--- clip is 1.6 s with three head bobs.
+-- Timed ground-peck hunger gain for chickens (less than a carrot).
+function animal_chicken_peck_gain()
+  return 0.18
+end
+
+function animal_chicken_peck_cap()
+  return 0.75
+end
+
+-- Eating / pecking animation duration (seconds): pig 1.1 s, sheep 1.6 s, chicken peck 1.0 s.
 function plant_eat_duration(species)
-  if species == "chicken" then return 1.1 end
+  if species == "chicken" then return 1.0 end
   if species == "sheep" then return 1.6 end
   return 1.1
 end

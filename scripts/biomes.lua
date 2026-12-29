@@ -70,15 +70,8 @@ function biome_plant_tree(tx, tz, top, r)
     local pdzz = tz + 0.5 - pz
     if pdxx * pdxx + pdzz * pdzz < 25 then return false end
 
-    for s = 13, 18 do
-        if entity.alive(s) == 1 then
-            local dx = entity.get(s, 0) - (tx + 0.5)
-            local dz = entity.get(s, 2) - (tz + 0.5)
-            if dx * dx + dz * dz < 9 then return false end
-        end
-    end
-    for s = 22, 25 do
-        if entity.alive(s) == 1 then
+    for s = ANIMAL_SLOT_MIN, ANIMAL_SLOT_MAX do
+        if animal_slot_species[s] ~= ANIMAL_SP_NONE and entity.alive(s) == 1 then
             local dx = entity.get(s, 0) - (tx + 0.5)
             local dz = entity.get(s, 2) - (tz + 0.5)
             if dx * dx + dz * dz < 9 then return false end

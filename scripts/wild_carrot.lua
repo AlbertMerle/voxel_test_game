@@ -24,7 +24,7 @@ end
 function wild_carrot_reset()
   wild_carrot_checked_day = -1
   wild_carrot_seed_t = 8
-  for s = 26, 29 do entity.remove(s) end
+  for s = 140, 143 do entity.remove(s) end
 end
 
 function wild_carrot_defs()
@@ -45,7 +45,7 @@ function wild_carrot_drop(x, y, z)
     return
   end
   local slot = 0
-  for s = 26, 29 do
+  for s = 140, 143 do
     if slot == 0 and entity.alive(s) == 0 then slot = s end
   end
   if slot == 0 then
@@ -62,7 +62,7 @@ function wild_carrot_collect()
   local px = player.get(0)
   local py = player.get(1)
   local pz = player.get(2)
-  for s = 26, 29 do
+  for s = 140, 143 do
     if entity.alive(s) == 1 then
       local dx = entity.get(s, 0) - px
       local dy = entity.get(s, 1) - py
@@ -77,7 +77,8 @@ end
 
 function wild_carrot_place(x, y, z, id)
   if voxel.get(x, y, z) ~= 0 then return 0 end
-  if voxel.get(x, y - 1, z) ~= 2 then return 0 end
+  local gb = voxel.get(x, y - 1, z)
+  if gb ~= 2 and gb ~= 23 then return 0 end
   voxel.put(x, y, z, id, 0)
   return 1
 end
@@ -97,7 +98,8 @@ function wild_carrot_populate_chunk(cx, cz)
         local chance = wild_carrot_hash(tx, tz, seed + 509)
         if chance < 0.20 then
           local top = world_top_at(tx, tz)
-          if top >= world_min_y + 2 and top <= world_max_y - 8 and voxel.get(tx, top, tz) == 2 and voxel.get(tx, top + 1, tz) == 0 then
+          local wb = voxel.get(tx, top, tz)
+          if top >= world_min_y + 2 and top <= world_max_y - 8 and (wb == 2 or wb == 23) and voxel.get(tx, top + 1, tz) == 0 then
             local id = 49
             if wild_carrot_hash(tx, tz, seed + 613) < 0.45 then id = 48 end
             if wild_carrot_place(tx, top + 1, tz, id) == 1 then
@@ -133,7 +135,8 @@ function wild_carrot_daily_growth(px, pz)
             elseif dir == 2 then nz = nz + 1
             else nz = nz - 1 end
             local ntop = world_top_at(nx, nz)
-            if ntop == wy - 1 and voxel.get(nx, ntop, nz) == 2 and voxel.get(nx, ntop + 1, nz) == 0 then
+            local nb = voxel.get(nx, ntop, nz)
+            if ntop == wy - 1 and (nb == 2 or nb == 23) and voxel.get(nx, ntop + 1, nz) == 0 then
               if wild_carrot_place(nx, ntop + 1, nz, 48) == 1 then
                 changes = changes + 1
               end
@@ -189,7 +192,8 @@ function wild_carrot_seed_tick(px, pz)
       local sx = math.floor(px + math.cos(ang) * rad)
       local sz = math.floor(pz + math.sin(ang) * rad)
       local top = world_top_at(sx, sz)
-      if top >= world_min_y + 2 and top <= world_max_y - 8 and voxel.get(sx, top, sz) == 2 and voxel.get(sx, top + 1, sz) == 0 then
+      local sb = voxel.get(sx, top, sz)
+      if top >= world_min_y + 2 and top <= world_max_y - 8 and (sb == 2 or sb == 23) and voxel.get(sx, top + 1, sz) == 0 then
         if wild_carrot_place(sx, top + 1, sz, 48) == 1 then
           want = want - 1
         end

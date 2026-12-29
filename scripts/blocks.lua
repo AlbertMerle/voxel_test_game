@@ -226,6 +226,15 @@ block.model(47,16,-1)
 block.on(10,"broken","log_broken")
 block.on(11,"neighbor","leaf_neighbor")
 block.on(11,"tick","leaf_tick")
+block.on(17,"broken","log_broken")
+block.on(18,"neighbor","leaf_neighbor")
+block.on(18,"tick","leaf_tick")
+end
+function is_log_block(b)
+return b == 10 or b == 17
+end
+function is_leaf_block(b)
+return b == 11 or b == 18
 end
 function leaf_has_log(sx,sy,sz)
 local qx = {sx} local qy = {sy} local qz = {sz}
@@ -235,15 +244,16 @@ local head = 1
 local dx = {1,-1,0,0,0,0}
 local dy = {0,0,1,-1,0,0}
 local dz = {0,0,0,0,1,-1}
+local hi_y = world_max_y or 119
 while head <= #qx and head <= 200 do
 local cx = qx[head] local cy = qy[head] local cz = qz[head]
 head = head + 1
 for d = 1,6 do
 local nx = cx + dx[d] local ny = cy + dy[d] local nz = cz + dz[d]
-if ny >= 0 and ny <= 119 and math.abs(nx - sx) <= 5 and math.abs(ny - sy) <= 5 and math.abs(nz - sz) <= 5 then
+if ny >= 0 and ny <= hi_y and math.abs(nx - sx) <= 5 and math.abs(ny - sy) <= 5 and math.abs(nz - sz) <= 5 then
 local b = voxel.get(nx,ny,nz)
-if b == 10 then return true end
-if b == 11 then
+if is_log_block(b) then return true end
+if is_leaf_block(b) then
 local k = (nx - sx + 6) + (ny - sy + 6)*16 + (nz - sz + 6)*256
 if vis[k] == nil then
 vis[k] = 1
@@ -257,12 +267,13 @@ return false
 end
 function leaf_schedule_around(cx,cy,cz)
 if not mp_world_host() then return end
+local hi_y = world_max_y or 119
 for ox = -1,1 do
 for oy = -1,1 do
 for oz = -1,1 do
 if ox ~= 0 or oy ~= 0 or oz ~= 0 then
 local nx = cx + ox local ny = cy + oy local nz = cz + oz
-if ny >= 0 and ny <= 119 and voxel.get(nx,ny,nz) == 11 and not leaf_has_log(nx,ny,nz) then
+if ny >= 0 and ny <= hi_y and is_leaf_block(voxel.get(nx,ny,nz)) and not leaf_has_log(nx,ny,nz) then
 block.schedule(nx,ny,nz,random.range(3.0,5.0))
 end
 end
@@ -276,14 +287,14 @@ end
 function on_leaf_neighbor()
 if not mp_world_host() then return end
 local x = event.x() local y = event.y() local z = event.z()
-if voxel.get(x,y,z) == 11 and not leaf_has_log(x,y,z) then
+if is_leaf_block(voxel.get(x,y,z)) and not leaf_has_log(x,y,z) then
 block.schedule(x,y,z,random.range(3.0,5.0))
 end
 end
 function on_leaf_tick()
 if not mp_world_host() then return end
 local x = event.x() local y = event.y() local z = event.z()
-if voxel.get(x,y,z) == 11 and not leaf_has_log(x,y,z) then
+if is_leaf_block(voxel.get(x,y,z)) and not leaf_has_log(x,y,z) then
 voxel.put(x,y,z,0,0)
 leaf_schedule_around(x,y,z)
 end

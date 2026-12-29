@@ -271,7 +271,7 @@ function push_obs(s)
   local panic = clamp(pig_panic[s] / 5.0, 0, 1)
   local panic_flag = 0
   if pig_panic[s] > 0.05 then panic_flag = 1 end
-  local player_close = clamp((3.2 - pd) / 3.2, 0, 1)
+  local player_close = clamp((5.5 - pd) / 5.5, 0, 1)
   local space_press = 0
   if hc > 0 then space_press = clamp((2.0 - nd) / 2.0, 0, 1) end
   local water_sleep_risk = 0
@@ -335,13 +335,18 @@ function push_obs(s)
   local nc = 0
   if night == 1 and hc > 0 and nd < 5 then nc = 1 end
   ai.observe(s, ch, nc) ch = ch + 1
+  if near_carrot == 1 and pig_hunger[s] > 0.35 then near_carrot = 0 end
   ai.observe(s, ch, near_carrot) ch = ch + 1
-  local ph = pig_time * 55 + s * 137
-  local ph2 = pig_time * 0.35 + s * 53
-  ai.observe(s, ch, math.sin(ph)) ch = ch + 1
-  ai.observe(s, ch, math.cos(ph)) ch = ch + 1
-  ai.observe(s, ch, math.sin(ph2)) ch = ch + 1
-  ai.observe(s, ch, math.cos(ph2)) ch = ch + 1
+  local cycle = math.floor(pig_time / 5.0 + s * 0.7)
+  local move_urge = ((cycle % 3) == 0) and 1 or 0
+  local look_cue = math.sin(pig_time * 0.9 + s * 2.1)
+  local gang = (cycle * 2.39996 + s * 1.1)
+  local gdx = move_urge == 1 and math.sin(gang) or 0
+  local gdz = move_urge == 1 and math.cos(gang) or 0
+  ai.observe(s, ch, move_urge) ch = ch + 1
+  ai.observe(s, ch, look_cue) ch = ch + 1
+  ai.observe(s, ch, gdx) ch = ch + 1
+  ai.observe(s, ch, gdz) ch = ch + 1
   ai.observe(s, ch, clamp(water_t / 8, 0, 1)) ch = ch + 1
   ai.observe(s, ch, clamp((water_t - 1.2) / 3, 0, 1)) ch = ch + 1
   ai.observe(s, ch, panic) ch = ch + 1
@@ -628,13 +633,24 @@ function update(dt)
     else
       pig_water_t[s] = 0
     end
-    local burn = 0.0022
-    if sprint > 0.05 and eating == 0 and sleeping == 0 and rolling == 0 then burn = burn + sprint * 0.0025 end
+    local burn = 0.0008
+    if moved > 0.1 and eating == 0 and sleeping == 0 and rolling == 0 then
+      burn = burn + clamp(moved / 2.15, 0, 1) * 0.0055
+    end
+    if sprint > 0.05 and eating == 0 and sleeping == 0 and rolling == 0 then
+      burn = burn + sprint * 0.0065
+    end
     if sleeping == 1 then burn = burn * 0.4 end
     if eating == 0 then
       pig_hunger[s] = clamp(pig_hunger[s] - burn * dt, 0, 1)
     end
     pig_spd[s] = moved
+
+    -- Reward head-look while standing still, penalize whole-body spin
+    local head_yaw_cmd = ai.action(s, 8)
+    if moved < 0.12 and math.abs(head_yaw_cmd) > 0.15 and sleeping == 0 then
+      ai.score(s, 2, dt * 0.5)
+    end
 
     -- Graze on grass (tops hunger up to 0.65 only)
     if eating == 0 and sleeping == 0 and rolling == 0 and panic_on == 0 and graze_cmd > 0.15 and w == 0 and moved < 0.5 and pig_hunger[s] < 0.65 then

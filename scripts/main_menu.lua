@@ -159,15 +159,11 @@ function menu_start()
  gui.button("cw_create","center",0,0,1,1,"Create World","cw_create") gui.color("cw_create",0.26,0.34,0.24,1)
  gui.panel("cw_back_b","center",0,0,1,1) gui.color("cw_back_b",0.46,0.42,0.33,1)
  gui.button("cw_back","center",0,0,1,1,"Back","cw_back") gui.color("cw_back",0.23,0.25,0.21,1)
- gui.text("cw_terrain_lbl","center",0,0,0.9,"Select Terrain Type")
+ gui.text("cw_terrain_lbl","center",0,0,1.1,"Terrain Type (click to cycle)")
  gui.color("cw_terrain_lbl",0.93,0.88,0.72,1)
- gui.button("cw_terrain_default","center",0,0,1,1,"Default","cw_terrain_default")
- gui.color("cw_terrain_default",0.28,0.42,0.28,1)
- gui.button("cw_terrain_custom","center",0,0,1,1,"Custom","cw_terrain_custom")
- gui.color("cw_terrain_custom",0.16,0.18,0.16,1)
- gui.button("cw_terrain_pine","center",0,0,1,1,"Pine Wilds","cw_terrain_pine")
- gui.color("cw_terrain_pine",0.16,0.18,0.16,1)
- gui.text("cw_def_note","center",0,0,0.88,"Default: classic hills, oceans, caves and biomes.")
+ gui.button("cw_terrain_cycle","center",0,0,1,1,"Terrain: Default","cw_terrain_cycle")
+ gui.color("cw_terrain_cycle",0.26,0.40,0.26,1)
+ gui.text("cw_def_note","center",0,0,1.0,"Default: classic hills, oceans, caves and biomes.")
  gui.color("cw_def_note",0.78,0.82,0.72,1)
  gui.panel("cw_opt_panel","center",0,0,1,1)
  gui.color("cw_opt_panel",0.075,0.09,0.08,0.96)
@@ -326,7 +322,7 @@ function menu_update_layout()
  if menu_ui.w == w and menu_ui.h == h and menu_ui.k ~= nil then return end
  menu_ui.w = w
  menu_ui.h = h
- local k = math.min(1, math.min(w / 640, h / 460))
+ local k = math.min(2.2, math.min(w / 640, h / 460))
  if k < 0.35 then k = 0.35 end
  menu_ui.k = k
  local pan_w = math.ceil(h * 3.2)
@@ -354,78 +350,76 @@ function menu_update_layout()
  gui.place("worlds_empty","center",0,22 * k)
 
  local arrow_x = panel_w / 2 - 30 * k
- gui.place("list_prev","center",arrow_x,72 * k) gui.size("list_prev",36 * k,48 * k) gui.text_scale("list_prev",1.4 * k)
- gui.place("list_next","center",arrow_x,-28 * k) gui.size("list_next",36 * k,48 * k) gui.text_scale("list_next",1.4 * k)
+ gui.place("list_prev","center",arrow_x,72 * k) gui.size("list_prev",36 * k,48 * k) gui.text_scale("list_prev",1.7 * k)
+ gui.place("list_next","center",arrow_x,-28 * k) gui.size("list_next",36 * k,48 * k) gui.text_scale("list_next",1.7 * k)
 
  gui.place("world_info","center",0,-116 * k)
 
  gui.place("play_b","center",-180 * k,-158 * k) gui.size("play_b",176 * k,48 * k)
- gui.place("play_world","center",-180 * k,-158 * k) gui.size("play_world",170 * k,42 * k) gui.text_scale("play_world",1.1 * k)
- gui.place("delete_b","center",0,-158 * k) gui.size("delete_b",140 * k,48 * k)
- gui.place("delete_world","center",0,-158 * k) gui.size("delete_world",134 * k,42 * k) gui.text_scale("delete_world",0.92 * k)
+ gui.place("play_world","center",-180 * k,-158 * k) gui.size("play_world",170 * k,42 * k) gui.text_scale("play_world",1.35 * k)
+ gui.place("delete_b","center",0,-158 * k) gui.size("delete_b",148 * k,48 * k)
+ gui.place("delete_world","center",0,-158 * k) gui.size("delete_world",142 * k,42 * k) gui.text_scale("delete_world",1.15 * k)
  gui.place("create_b","center",180 * k,-158 * k) gui.size("create_b",176 * k,48 * k)
- gui.place("create_btn","center",180 * k,-158 * k) gui.size("create_btn",170 * k,42 * k) gui.text_scale("create_btn",1.1 * k)
+ gui.place("create_btn","center",180 * k,-158 * k) gui.size("create_btn",170 * k,42 * k) gui.text_scale("create_btn",1.35 * k)
  gui.place("menu_status","center",0,-204 * k)
 
  gui.place("cw_dim","center",0,0) gui.size("cw_dim",w,h)
  gui.place("cw_panel","center",0,0) gui.size("cw_panel",560 * k,404 * k)
- gui.place("cw_title","center",menu_text_x("Create World",1.8 * k),174 * k) gui.text_scale("cw_title",1.8 * k)
- gui.place("cw_name_lbl","center",-132 * k,142 * k) gui.text_scale("cw_name_lbl",0.85 * k)
- gui.place("cw_name","center",-132 * k,118 * k) gui.size("cw_name",250 * k,30 * k) gui.text_scale("cw_name",0.9 * k)
- gui.place("cw_seed_lbl","center",132 * k,142 * k) gui.text_scale("cw_seed_lbl",0.85 * k)
- gui.place("cw_seed","center",132 * k,118 * k) gui.size("cw_seed",250 * k,30 * k) gui.text_scale("cw_seed",0.9 * k)
- gui.place("cw_terrain_lbl","center",menu_text_x("Select Terrain Type",0.9 * k),86 * k) gui.text_scale("cw_terrain_lbl",0.9 * k)
- gui.place("cw_terrain_default","center",-178 * k,58 * k) gui.size("cw_terrain_default",168 * k,28 * k) gui.text_scale("cw_terrain_default",0.88 * k)
- gui.place("cw_terrain_custom","center",0,58 * k) gui.size("cw_terrain_custom",168 * k,28 * k) gui.text_scale("cw_terrain_custom",0.88 * k)
- gui.place("cw_terrain_pine","center",178 * k,58 * k) gui.size("cw_terrain_pine",168 * k,28 * k) gui.text_scale("cw_terrain_pine",0.88 * k)
- gui.place("cw_def_note","center",0,-46 * k) gui.text_scale("cw_def_note",0.88 * k)
+ gui.place("cw_title","center",menu_text_x("Create World",2.0 * k),174 * k) gui.text_scale("cw_title",2.0 * k)
+ gui.place("cw_name_lbl","center",-132 * k,143 * k) gui.text_scale("cw_name_lbl",1.05 * k)
+ gui.place("cw_name","center",-132 * k,118 * k) gui.size("cw_name",250 * k,32 * k) gui.text_scale("cw_name",1.15 * k)
+ gui.place("cw_seed_lbl","center",132 * k,143 * k) gui.text_scale("cw_seed_lbl",1.05 * k)
+ gui.place("cw_seed","center",132 * k,118 * k) gui.size("cw_seed",250 * k,32 * k) gui.text_scale("cw_seed",1.15 * k)
+ gui.place("cw_terrain_lbl","center",menu_text_x("Terrain Type (click to cycle)",1.1 * k),86 * k) gui.text_scale("cw_terrain_lbl",1.1 * k)
+ gui.place("cw_terrain_cycle","center",0,58 * k) gui.size("cw_terrain_cycle",340 * k,32 * k) gui.text_scale("cw_terrain_cycle",1.18 * k)
+ gui.place("cw_def_note","center",0,-46 * k) gui.text_scale("cw_def_note",1.05 * k)
  gui.place("cw_opt_panel","center",0,-46 * k) gui.size("cw_opt_panel",548 * k,178 * k)
- gui.place("cw_opt_info","center",0,-120 * k) gui.text_scale("cw_opt_info",0.72 * k)
- gui.place("cw_opt_up","center",262 * k,18 * k) gui.size("cw_opt_up",22 * k,24 * k) gui.text_scale("cw_opt_up",0.9 * k)
- gui.place("cw_opt_down","center",262 * k,-84 * k) gui.size("cw_opt_down",22 * k,24 * k) gui.text_scale("cw_opt_down",0.9 * k)
- gui.place("cw_opt_lbl1","center",0,26 * k) gui.text_scale("cw_opt_lbl1",0.82 * k)
- gui.place("cw_opt_m1","center",134 * k,26 * k) gui.size("cw_opt_m1",26 * k,22 * k) gui.text_scale("cw_opt_m1",0.82 * k)
- gui.place("cw_opt_v1","center",178 * k,26 * k) gui.size("cw_opt_v1",58 * k,22 * k) gui.text_scale("cw_opt_v1",0.82 * k)
- gui.place("cw_opt_p1","center",221 * k,26 * k) gui.size("cw_opt_p1",26 * k,22 * k) gui.text_scale("cw_opt_p1",0.82 * k)
- gui.place("cw_opt_lbl2","center",0,2 * k) gui.text_scale("cw_opt_lbl2",0.82 * k)
- gui.place("cw_opt_m2","center",134 * k,2 * k) gui.size("cw_opt_m2",26 * k,22 * k) gui.text_scale("cw_opt_m2",0.82 * k)
- gui.place("cw_opt_v2","center",178 * k,2 * k) gui.size("cw_opt_v2",58 * k,22 * k) gui.text_scale("cw_opt_v2",0.82 * k)
- gui.place("cw_opt_p2","center",221 * k,2 * k) gui.size("cw_opt_p2",26 * k,22 * k) gui.text_scale("cw_opt_p2",0.82 * k)
- gui.place("cw_opt_lbl3","center",0,-22 * k) gui.text_scale("cw_opt_lbl3",0.82 * k)
- gui.place("cw_opt_m3","center",134 * k,-22 * k) gui.size("cw_opt_m3",26 * k,22 * k) gui.text_scale("cw_opt_m3",0.82 * k)
- gui.place("cw_opt_v3","center",178 * k,-22 * k) gui.size("cw_opt_v3",58 * k,22 * k) gui.text_scale("cw_opt_v3",0.82 * k)
- gui.place("cw_opt_p3","center",221 * k,-22 * k) gui.size("cw_opt_p3",26 * k,22 * k) gui.text_scale("cw_opt_p3",0.82 * k)
- gui.place("cw_opt_lbl4","center",0,-46 * k) gui.text_scale("cw_opt_lbl4",0.82 * k)
- gui.place("cw_opt_m4","center",134 * k,-46 * k) gui.size("cw_opt_m4",26 * k,22 * k) gui.text_scale("cw_opt_m4",0.82 * k)
- gui.place("cw_opt_v4","center",178 * k,-46 * k) gui.size("cw_opt_v4",58 * k,22 * k) gui.text_scale("cw_opt_v4",0.82 * k)
- gui.place("cw_opt_p4","center",221 * k,-46 * k) gui.size("cw_opt_p4",26 * k,22 * k) gui.text_scale("cw_opt_p4",0.82 * k)
- gui.place("cw_opt_lbl5","center",0,-70 * k) gui.text_scale("cw_opt_lbl5",0.82 * k)
- gui.place("cw_opt_m5","center",134 * k,-70 * k) gui.size("cw_opt_m5",26 * k,22 * k) gui.text_scale("cw_opt_m5",0.82 * k)
- gui.place("cw_opt_v5","center",178 * k,-70 * k) gui.size("cw_opt_v5",58 * k,22 * k) gui.text_scale("cw_opt_v5",0.82 * k)
- gui.place("cw_opt_p5","center",221 * k,-70 * k) gui.size("cw_opt_p5",26 * k,22 * k) gui.text_scale("cw_opt_p5",0.82 * k)
- gui.place("cw_opt_lbl6","center",0,-94 * k) gui.text_scale("cw_opt_lbl6",0.82 * k)
- gui.place("cw_opt_m6","center",134 * k,-94 * k) gui.size("cw_opt_m6",26 * k,22 * k) gui.text_scale("cw_opt_m6",0.82 * k)
- gui.place("cw_opt_v6","center",178 * k,-94 * k) gui.size("cw_opt_v6",58 * k,22 * k) gui.text_scale("cw_opt_v6",0.82 * k)
- gui.place("cw_opt_p6","center",221 * k,-94 * k) gui.size("cw_opt_p6",26 * k,22 * k) gui.text_scale("cw_opt_p6",0.82 * k)
- gui.place("cw_smax_lbl","center",-272 * k,26 * k) gui.text_scale("cw_smax_lbl",0.82 * k)
- gui.place("cw_smax_bar","center",40 * k,26 * k) gui.size("cw_smax_bar",410 * k,18 * k)
- gui.place("cw_smax_hit","center",40 * k,26 * k) gui.size("cw_smax_hit",422 * k,26 * k) gui.text_scale("cw_smax_hit",0.82 * k)
- gui.place("cw_smin_lbl","center",-272 * k,2 * k) gui.text_scale("cw_smin_lbl",0.82 * k)
- gui.place("cw_smin_bar","center",40 * k,2 * k) gui.size("cw_smin_bar",410 * k,18 * k)
- gui.place("cw_smin_hit","center",40 * k,2 * k) gui.size("cw_smin_hit",422 * k,26 * k) gui.text_scale("cw_smin_hit",0.82 * k)
- gui.place("cw_status","center",0,-147 * k) gui.text_scale("cw_status",0.88 * k)
+ gui.place("cw_opt_info","center",0,-120 * k) gui.text_scale("cw_opt_info",0.95 * k)
+ gui.place("cw_opt_up","center",262 * k,18 * k) gui.size("cw_opt_up",22 * k,24 * k) gui.text_scale("cw_opt_up",1.15 * k)
+ gui.place("cw_opt_down","center",262 * k,-84 * k) gui.size("cw_opt_down",22 * k,24 * k) gui.text_scale("cw_opt_down",1.15 * k)
+ gui.place("cw_opt_lbl1","center",0,26 * k) gui.text_scale("cw_opt_lbl1",1.0 * k)
+ gui.place("cw_opt_m1","center",130 * k,26 * k) gui.size("cw_opt_m1",28 * k,22 * k) gui.text_scale("cw_opt_m1",1.05 * k)
+ gui.place("cw_opt_v1","center",176 * k,26 * k) gui.size("cw_opt_v1",62 * k,22 * k) gui.text_scale("cw_opt_v1",1.0 * k)
+ gui.place("cw_opt_p1","center",222 * k,26 * k) gui.size("cw_opt_p1",28 * k,22 * k) gui.text_scale("cw_opt_p1",1.05 * k)
+ gui.place("cw_opt_lbl2","center",0,2 * k) gui.text_scale("cw_opt_lbl2",1.0 * k)
+ gui.place("cw_opt_m2","center",130 * k,2 * k) gui.size("cw_opt_m2",28 * k,22 * k) gui.text_scale("cw_opt_m2",1.05 * k)
+ gui.place("cw_opt_v2","center",176 * k,2 * k) gui.size("cw_opt_v2",62 * k,22 * k) gui.text_scale("cw_opt_v2",1.0 * k)
+ gui.place("cw_opt_p2","center",222 * k,2 * k) gui.size("cw_opt_p2",28 * k,22 * k) gui.text_scale("cw_opt_p2",1.05 * k)
+ gui.place("cw_opt_lbl3","center",0,-22 * k) gui.text_scale("cw_opt_lbl3",1.0 * k)
+ gui.place("cw_opt_m3","center",130 * k,-22 * k) gui.size("cw_opt_m3",28 * k,22 * k) gui.text_scale("cw_opt_m3",1.05 * k)
+ gui.place("cw_opt_v3","center",176 * k,-22 * k) gui.size("cw_opt_v3",62 * k,22 * k) gui.text_scale("cw_opt_v3",1.0 * k)
+ gui.place("cw_opt_p3","center",222 * k,-22 * k) gui.size("cw_opt_p3",28 * k,22 * k) gui.text_scale("cw_opt_p3",1.05 * k)
+ gui.place("cw_opt_lbl4","center",0,-46 * k) gui.text_scale("cw_opt_lbl4",1.0 * k)
+ gui.place("cw_opt_m4","center",130 * k,-46 * k) gui.size("cw_opt_m4",28 * k,22 * k) gui.text_scale("cw_opt_m4",1.05 * k)
+ gui.place("cw_opt_v4","center",176 * k,-46 * k) gui.size("cw_opt_v4",62 * k,22 * k) gui.text_scale("cw_opt_v4",1.0 * k)
+ gui.place("cw_opt_p4","center",222 * k,-46 * k) gui.size("cw_opt_p4",28 * k,22 * k) gui.text_scale("cw_opt_p4",1.05 * k)
+ gui.place("cw_opt_lbl5","center",0,-70 * k) gui.text_scale("cw_opt_lbl5",1.0 * k)
+ gui.place("cw_opt_m5","center",130 * k,-70 * k) gui.size("cw_opt_m5",28 * k,22 * k) gui.text_scale("cw_opt_m5",1.05 * k)
+ gui.place("cw_opt_v5","center",176 * k,-70 * k) gui.size("cw_opt_v5",62 * k,22 * k) gui.text_scale("cw_opt_v5",1.0 * k)
+ gui.place("cw_opt_p5","center",222 * k,-70 * k) gui.size("cw_opt_p5",28 * k,22 * k) gui.text_scale("cw_opt_p5",1.05 * k)
+ gui.place("cw_opt_lbl6","center",0,-94 * k) gui.text_scale("cw_opt_lbl6",1.0 * k)
+ gui.place("cw_opt_m6","center",130 * k,-94 * k) gui.size("cw_opt_m6",28 * k,22 * k) gui.text_scale("cw_opt_m6",1.05 * k)
+ gui.place("cw_opt_v6","center",176 * k,-94 * k) gui.size("cw_opt_v6",62 * k,22 * k) gui.text_scale("cw_opt_v6",1.0 * k)
+ gui.place("cw_opt_p6","center",222 * k,-94 * k) gui.size("cw_opt_p6",28 * k,22 * k) gui.text_scale("cw_opt_p6",1.05 * k)
+ gui.place("cw_smax_lbl","center",-272 * k,26 * k) gui.text_scale("cw_smax_lbl",1.0 * k)
+ gui.place("cw_smax_bar","center",48 * k,26 * k) gui.size("cw_smax_bar",390 * k,18 * k)
+ gui.place("cw_smax_hit","center",48 * k,26 * k) gui.size("cw_smax_hit",402 * k,26 * k) gui.text_scale("cw_smax_hit",1.05 * k)
+ gui.place("cw_smin_lbl","center",-272 * k,2 * k) gui.text_scale("cw_smin_lbl",1.0 * k)
+ gui.place("cw_smin_bar","center",48 * k,2 * k) gui.size("cw_smin_bar",390 * k,18 * k)
+ gui.place("cw_smin_hit","center",48 * k,2 * k) gui.size("cw_smin_hit",402 * k,26 * k) gui.text_scale("cw_smin_hit",1.05 * k)
+ gui.place("cw_status","center",0,-147 * k) gui.text_scale("cw_status",1.1 * k)
  gui.place("cw_create_b","center",-126 * k,-176 * k) gui.size("cw_create_b",240 * k,44 * k)
- gui.place("cw_create","center",-126 * k,-176 * k) gui.size("cw_create",232 * k,38 * k) gui.text_scale("cw_create",0.95 * k)
+ gui.place("cw_create","center",-126 * k,-176 * k) gui.size("cw_create",232 * k,38 * k) gui.text_scale("cw_create",1.25 * k)
  gui.place("cw_back_b","center",126 * k,-176 * k) gui.size("cw_back_b",240 * k,44 * k)
- gui.place("cw_back","center",126 * k,-176 * k) gui.size("cw_back",232 * k,38 * k) gui.text_scale("cw_back",0.95 * k)
+ gui.place("cw_back","center",126 * k,-176 * k) gui.size("cw_back",232 * k,38 * k) gui.text_scale("cw_back",1.25 * k)
 
  gui.place("wd_dim","center",0,0) gui.size("wd_dim",w,h)
  gui.place("wd_panel","center",0,0) gui.size("wd_panel",460 * k,220 * k)
- gui.place("wd_title","center",menu_text_x("Delete World",2 * k),68 * k) gui.text_scale("wd_title",2 * k)
+ gui.place("wd_title","center",menu_text_x("Delete World",2.2 * k),68 * k) gui.text_scale("wd_title",2.2 * k)
  gui.place("wd_yes_b","center",-108 * k,-58 * k) gui.size("wd_yes_b",200 * k,52 * k)
- gui.place("wd_yes","center",-108 * k,-58 * k) gui.size("wd_yes",194 * k,46 * k) gui.text_scale("wd_yes",1.0 * k)
+ gui.place("wd_yes","center",-108 * k,-58 * k) gui.size("wd_yes",194 * k,46 * k) gui.text_scale("wd_yes",1.25 * k)
  gui.place("wd_no_b","center",108 * k,-58 * k) gui.size("wd_no_b",200 * k,52 * k)
- gui.place("wd_no","center",108 * k,-58 * k) gui.size("wd_no",194 * k,46 * k) gui.text_scale("wd_no",1.0 * k)
+ gui.place("wd_no","center",108 * k,-58 * k) gui.size("wd_no",194 * k,46 * k) gui.text_scale("wd_no",1.25 * k)
  menu_place_delete_ask()
  refresh_cw_menu()
 end
@@ -439,26 +433,21 @@ function refresh_cw_menu()
  local pine = (ttype == 2)
  local cfg = menu_ui.terrain_cfg
  if ttype == 0 then
-  gui.color("cw_terrain_default",0.30,0.44,0.30,1)
+  gui.say("cw_terrain_cycle","Terrain: Default")
+  gui.color("cw_terrain_cycle",0.26,0.40,0.26,1)
+ elseif custom then
+  gui.say("cw_terrain_cycle","Terrain: Custom")
+  gui.color("cw_terrain_cycle",0.26,0.36,0.44,1)
  else
-  gui.color("cw_terrain_default",0.15,0.17,0.15,1)
- end
- if custom then
-  gui.color("cw_terrain_custom",0.30,0.44,0.30,1)
- else
-  gui.color("cw_terrain_custom",0.15,0.17,0.15,1)
- end
- if pine then
-  gui.color("cw_terrain_pine",0.24,0.40,0.36,1)
- else
-  gui.color("cw_terrain_pine",0.15,0.17,0.15,1)
+  gui.say("cw_terrain_cycle","Terrain: Pine Wilds")
+  gui.color("cw_terrain_cycle",0.22,0.38,0.34,1)
  end
  if custom then
   gui.show("cw_def_note",0)
   gui.show("cw_opt_panel",1)
   gui.show("cw_opt_info",1)
   gui.show("cw_opt_up",1) gui.show("cw_opt_down",1)
-  local lsc = 0.82 * k
+  local lsc = 1.0 * k
   local fmax = tt_fields[1]
   local fmin = tt_fields[2]
   var.set("cw_smax", cfg[fmax.key])
@@ -532,11 +521,13 @@ function refresh_cw_menu()
   gui.show("cw_opt_lbl5",0) gui.show("cw_opt_m5",0) gui.show("cw_opt_v5",0) gui.show("cw_opt_p5",0)
   gui.show("cw_opt_lbl6",0) gui.show("cw_opt_m6",0) gui.show("cw_opt_v6",0) gui.show("cw_opt_p6",0)
   gui.show("cw_def_note",1)
+  local note = "Default: classic hills, oceans, caves and biomes."
   if pine then
-   gui.say("cw_def_note","Pine Wilds: big continents, mountains, plateaus, beaches and snowy Pine Forests.")
-  else
-   gui.say("cw_def_note","Default: classic hills, oceans, caves and biomes.")
+   note = "Pine Wilds: broad continents, gentle mountains and snowy pines."
   end
+  gui.say("cw_def_note", note)
+  gui.text_scale("cw_def_note", 1.05 * k)
+  gui.place("cw_def_note", "center", menu_text_x(note, 1.05 * k), -46 * k)
  end
 end
 
@@ -569,25 +560,13 @@ function update_cw_sliders()
   return
  end
  if mouse.left_released() or not mouse.left_down() then cw_drag = nil end
- cw_drag_slider("cw_smax_hit", tt_fields[1], 40, 410)
- cw_drag_slider("cw_smin_hit", tt_fields[2], 40, 410)
+ cw_drag_slider("cw_smax_hit", tt_fields[1], 48, 390)
+ cw_drag_slider("cw_smin_hit", tt_fields[2], 48, 390)
 end
 
-function on_cw_terrain_default()
+function on_cw_terrain_cycle()
  if menu_ui == nil or menu_ui.phase ~= 2 then return end
- menu_ui.terrain_type = 0
- refresh_cw_menu()
-end
-
-function on_cw_terrain_custom()
- if menu_ui == nil or menu_ui.phase ~= 2 then return end
- menu_ui.terrain_type = 1
- refresh_cw_menu()
-end
-
-function on_cw_terrain_pine()
- if menu_ui == nil or menu_ui.phase ~= 2 then return end
- menu_ui.terrain_type = 2
+ menu_ui.terrain_type = ((menu_ui.terrain_type or 0) + 1) % 3
  refresh_cw_menu()
 end
 
@@ -662,8 +641,8 @@ function menu_place_delete_ask()
   msg = "Delete " .. nm .. "? This cannot be undone."
  end
  gui.say("wd_ask", msg)
- gui.text_scale("wd_ask", 1.0 * k)
- gui.place("wd_ask","center",menu_text_x(msg, 1.0 * k),12 * k)
+ gui.text_scale("wd_ask", 1.25 * k)
+ gui.place("wd_ask","center",menu_text_x(msg, 1.25 * k),12 * k)
 end
 
 function menu_place_rows(count)
@@ -683,7 +662,7 @@ function menu_place_rows(count)
   local ry = row_top - (idx - 1) * row_step
   local inner_w = row_w - 6 * k
   local inner_h = 28 * k
-  local ts = 1.25 * k
+  local ts = 1.5 * k
   if idx == 1 then
    gui.place("row1_b","center",row_cx,ry) gui.size("row1_b",row_w,34 * k)
    gui.place("row1","center",row_cx,ry) gui.size("row1",inner_w,inner_h) gui.text_scale("row1",ts)
@@ -761,8 +740,8 @@ function refresh_world_menu()
  if count == 0 then
   local emsg = "No worlds yet. Click Create World to start one."
   gui.say("worlds_empty", emsg)
-  gui.text_scale("worlds_empty", 1.0 * k)
-  gui.place("worlds_empty","center",menu_text_x(emsg, 1.0 * k),22 * k)
+  gui.text_scale("worlds_empty", 1.25 * k)
+  gui.place("worlds_empty","center",menu_text_x(emsg, 1.25 * k),22 * k)
  end
 
  for i = 1, visible do
@@ -796,8 +775,8 @@ function refresh_world_menu()
   info = "Scroll with the mouse wheel, click a world tag to select it."
  end
  gui.say("world_info", info)
- gui.text_scale("world_info", 0.95 * k)
- gui.place("world_info","center",menu_text_x(info, 0.95 * k),-116 * k)
+ gui.text_scale("world_info", 1.2 * k)
+ gui.place("world_info","center",menu_text_x(info, 1.2 * k),-116 * k)
 
  local has_sel = menu_ui.selected > 0
  if not has_sel then
@@ -824,8 +803,8 @@ function refresh_world_menu()
  gui.show("menu_status", string.len(menu_ui.status) > 0 and 1 or 0)
  if string.len(menu_ui.status) > 0 then
   gui.say("menu_status", menu_ui.status)
-  gui.text_scale("menu_status",0.88 * k)
-  gui.place("menu_status","center",menu_text_x(menu_ui.status,0.88 * k),-204 * k)
+  gui.text_scale("menu_status",1.12 * k)
+  gui.place("menu_status","center",menu_text_x(menu_ui.status,1.12 * k),-204 * k)
  end
 end
 
@@ -1054,8 +1033,7 @@ function start_pending_world()
  gui.close("world_del")
  gui.close("title")
  menu_ui.phase = 4
- boot_world()
- if (world_loading or 0) == 0 then player.freeze(0) end
+ scene.go(2)
 end
 
 function menu_tick()
@@ -1202,6 +1180,8 @@ function return_to_menu()
  water_audio_stop()
  ambient_stop()
  for s=0,31 do entity.remove(s) end
+ for s=128,143 do entity.remove(s) end
+ animal_manager_reset()
  if mp and mp.remotes then
   for seat in pairs(mp.remotes) do entity.remove(64+seat) end
   mp.remotes={}
@@ -1239,6 +1219,7 @@ function return_to_menu()
   menu_ui.quit_after_save=nil
   menu_ui.sync_after_load=false
  end
+ scene.go(1)
  mp={page=1,selected=0,remotes={},torches={}}
  menu_begin_meta_load()
 end

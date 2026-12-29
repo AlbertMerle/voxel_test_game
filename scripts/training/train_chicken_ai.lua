@@ -267,7 +267,7 @@ function push_obs(s)
   local panic = clamp(bird_panic[s] / 5.0, 0, 1)
   local panic_flag = 0
   if bird_panic[s] > 0.05 then panic_flag = 1 end
-  local player_close = clamp((3.2 - pd) / 3.2, 0, 1)
+  local player_close = clamp((5.5 - pd) / 5.5, 0, 1)
   local space_press = 0
   if nearest_d < 999 then space_press = clamp((2.0 - nearest_d) / 2.0, 0, 1) end
   local water_sleep_risk = 0
@@ -348,13 +348,17 @@ function push_obs(s)
   ai.observe(s, ch, clamp(pldx / 24, -1, 1)) ch = ch + 1
   ai.observe(s, ch, clamp(pldz / 24, -1, 1)) ch = ch + 1
   ai.observe(s, ch, clamp(pld / 24, 0, 1)) ch = ch + 1
-  ai.observe(s, ch, near_plant) ch = ch + 1
-  local ph = bird_time * 55 + s * 137
-  local ph2 = bird_time * 0.35 + s * 53
-  ai.observe(s, ch, math.sin(ph)) ch = ch + 1
-  ai.observe(s, ch, math.cos(ph)) ch = ch + 1
-  ai.observe(s, ch, math.sin(ph2)) ch = ch + 1
-  ai.observe(s, ch, math.cos(ph2)) ch = ch + 1
+  ai.observe(s, ch, 0) ch = ch + 1
+  local cycle = math.floor(bird_time / 5.0 + s * 0.7)
+  local move_urge = ((cycle % 3) == 0) and 1 or 0
+  local look_cue = math.sin(bird_time * 0.9 + s * 2.1)
+  local gang = (cycle * 2.39996 + s * 1.1)
+  local gdx = move_urge == 1 and math.sin(gang) or 0
+  local gdz = move_urge == 1 and math.cos(gang) or 0
+  ai.observe(s, ch, move_urge) ch = ch + 1
+  ai.observe(s, ch, look_cue) ch = ch + 1
+  ai.observe(s, ch, gdx) ch = ch + 1
+  ai.observe(s, ch, gdz) ch = ch + 1
   ai.observe(s, ch, clamp(water_t / 8, 0, 1)) ch = ch + 1
   ai.observe(s, ch, clamp((water_t - 1.2) / 3, 0, 1)) ch = ch + 1
   ai.observe(s, ch, panic) ch = ch + 1
@@ -649,18 +653,28 @@ function update(dt)
     else
       bird_water_t[s] = 0
     end
-    local drain = 0.0025
-    if sprint_cmd > 0.05 and eating == 0 and resting == 0 and pecking == 0 then drain = drain + sprint_cmd * 0.0025 end
+    local drain = 0.0009
+    if moved > 0.1 and eating == 0 and resting == 0 and pecking == 0 then
+      drain = drain + clamp(moved / 2.25, 0, 1) * 0.0060
+    end
+    if sprint_cmd > 0.05 and eating == 0 and resting == 0 and pecking == 0 then
+      drain = drain + sprint_cmd * 0.0070
+    end
     if resting == 1 then drain = drain * 0.4 end
     if eating == 0 then bird_hunger[s] = clamp(bird_hunger[s] - drain * dt, 0, 1) end
 
     if eating == 0 and pecking == 1 then
-      -- pecking on grass raises hunger only to 0.65 (plants handled above)
-      if bird_hunger[s] < 0.65 then
+      -- chickens peck the ground to restore less hunger than a carrot (up to 0.75)
+      if bird_hunger[s] < 0.75 then
         local before = bird_hunger[s]
-        bird_hunger[s] = clamp(bird_hunger[s] + 0.0022 * dt, 0, 0.65)
+        bird_hunger[s] = clamp(bird_hunger[s] + 0.18 * dt, 0, 0.75)
         if bird_hunger[s] > before then ai.score(s, 0, dt) end
       end
+    end
+
+    local head_yaw_cmd = ai.action(s, 8)
+    if moved < 0.12 and math.abs(head_yaw_cmd) > 0.15 and resting == 0 then
+      ai.score(s, 1, dt * 0.5)
     end
     if bird_hunger[s] <= 0.05 and bird_starved[s] == 0 then
       bird_starved[s] = 1

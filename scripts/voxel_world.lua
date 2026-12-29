@@ -14,6 +14,7 @@ import_script("blocks.lua")
 import_script("names.lua")
 import_script("plants.lua")
 import_script("game_audio.lua")
+import_script("animal_manager.lua")
 import_script("chickens.lua")
 import_script("pigs.lua")
 import_script("sheep.lua")
@@ -22,6 +23,8 @@ import_script("weather.lua")
 import_script("desert.lua")
 import_script("chests.lua")
 import_script("wild_carrot.lua")
+import_scene(1,"scenes/title.lua")
+import_scene(2,"scenes/world.lua")
 import_model(0,"models/player.glb")
 import_model(1,"models/player_body.glb")
 import_model(2,"models/torch.glb")
@@ -65,6 +68,11 @@ import_texture(12,"textures/block_crafting_table_top.png")
 import_texture(13,"textures/block_crafting_table_side.png")
 import_texture(14,"textures/icon_bars.png")
 import_texture(15,"textures/menu_panorama.png")
+import_texture(16,"textures/block_pine_leaves.png")
+import_texture(17,"textures/block_pine_wood.png")
+import_texture(18,"textures/block_pine_log_end.png")
+import_texture(19,"textures/block_pine_grass_top.png")
+import_texture(20,"textures/block_pine_grass_side.png")
 import_shader(0,"clouds/blocky.glsl")
 import_shader(1,"shaders/sun_rays.glsl")
 import_audio(0,"sounds/step_grass.wav","effect")
@@ -119,9 +127,9 @@ if gs == nil or gs < 0.5 or gs > 1.5 then gs = 1.0 end
 local sk = k * gs
 if sk < 0.35 then sk = 0.35 end
 if sk > 4.0 then sk = 4.0 end
-tu = sk
+tu = sk * 1.4
 iu = sk
-itu = sk
+itu = sk * 1.4
 return sk
 end
 function relayout()
@@ -245,6 +253,7 @@ gui.text_scale("ic10",tu) gui.text_scale("ic11",tu) gui.text_scale("ic12",tu)
 gui.text_scale("ic13",tu) gui.text_scale("ic14",tu) gui.text_scale("ic15",tu)
 gui.text_scale("ic16",tu) gui.text_scale("ic17",tu) gui.text_scale("ic18",tu)
 gui.text_scale("ic19",tu) gui.text_scale("ic20",tu) gui.text_scale("ic21",tu)
+gui.text_scale("craft_cat0",tu * 0.85) gui.text_scale("craft_cat1",tu * 0.85) gui.text_scale("craft_cat2",tu * 0.85)
 ra()
 chat_relayout()
 chest_relayout()
@@ -274,12 +283,14 @@ config.set("lod.grow_hold",3.0)
 sky3d.enable(1)
 if tier==1 then
 config.set("lod.far_ring",1)
+config.set("lod.governor",1)
 world.render_distance(2,3)
 config.set("fog.start",80) config.set("fog.end",460)
 sky3d.terrain(1,0,580,12)
 sky3d.fog(80,460)
 elseif tier==2 then
 config.set("lod.far_ring",1)
+config.set("lod.governor",1)
 world.render_distance(2,3)
 config.set("fog.start",96) config.set("fog.end",560)
 sky3d.terrain(1,0,700,12)
@@ -288,16 +299,16 @@ elseif tier==3 then
 config.set("lod.far_ring",2)
 config.set("lod.governor",0)
 world.render_distance(4,2)
-config.set("fog.start",180) config.set("fog.end",1600)
+config.set("fog.start",140) config.set("fog.end",780)
 sky3d.terrain(1,0,2200,20)
-sky3d.fog(180,1800)
+sky3d.fog(140,780)
 else
 config.set("lod.far_ring",2)
 config.set("lod.governor",0)
 world.render_distance(4,2)
-config.set("fog.start",220) config.set("fog.end",2000)
+config.set("fog.start",180) config.set("fog.end",960)
 sky3d.terrain(1,0,2800,24)
-sky3d.fog(220,2200)
+sky3d.fog(180,960)
 end
 end
 function fmt_two_dec(v)
@@ -309,7 +320,7 @@ return whole .. "." .. frac
 end
 function refresh_pause_settings_labels()
 local k = pu or 1
-local ts = math.max(1.0, k)
+local ts = math.max(1.35, k * 1.35)
 local gs = var.get("gscale")
 if gs == nil or gs < 0.5 then gs = 1.0 end
 local t1 = "GUI Scale: " .. fmt_two_dec(gs) .. "x"
@@ -331,8 +342,8 @@ gui.text_scale("pause_lmax_lbl",ts)
 end
 function relayout_pause()
 local k = pu or 1
-local ts = math.max(1.0, k)
-local tts = math.max(1.5, k*1.5)
+local ts = math.max(1.35, k * 1.35)
+local tts = math.max(2.0, k * 2.0)
 gui.place("pause_dim","center",0,0) gui.size("pause_dim",screen.width() + 4,screen.height() + 4)
 if pause_settings_open then
 gui.place("pause_box","center",0,0) gui.size("pause_box",330*k,260*k)
@@ -362,9 +373,9 @@ end
 function relayout_world_loading()
 local w = screen.width()
 local h = screen.height()
-local k = math.max(0.5, math.min(1.4, math.min(w / 640, h / 460)))
-local ts = 1.8 * k
-local ss = 0.95 * k
+local k = math.max(0.7, math.min(2.2, math.min(w / 640, h / 460)))
+local ts = 2.2 * k
+local ss = 1.25 * k
 local sub = wload_sub_txt or "Building terrain..."
 gui.place("wload_bg","center",0,0) gui.size("wload_bg",w + 4,h + 4)
 gui.place("wload_card_b","center",0,0) gui.size("wload_card_b",348*k,152*k)
@@ -519,7 +530,7 @@ block.mining(22,0.05,0,0,1)
 block.drops(22,22,1,1)
 block.model(22,2,-1)
 block.light(22,14)
-block.define(11,56,130,48,3)
+block.define(11,56,130,48,1)
 block.mining(11,0.2,0,0,1)
 block.define(6,55,113,190,20)
 block.mining(6,-1,0,0,0)
@@ -528,14 +539,20 @@ block.state(6,level,55,113,190,-1)
 end
 block.define(8,238,244,250,3)
 block.mining(8,0.2,3,0,1)
-block.define(17,92,58,36,3)
+block.define(17,77,47,32,3)
 block.mining(17,2,2,0,1)
-block.texture(17,0,3)
-block.texture(17,1,11)
-block.texture(17,2,11)
-block.define(18,40,98,64,1)
+block.texture(17,0,17)
+block.texture(17,1,18)
+block.texture(17,2,18)
+block.define(18,37,88,64,1)
 block.mining(18,0.2,0,0,1)
-block.texture(18,0,4)
+block.texture(18,0,16)
+block.define(23,62,122,66,3)
+block.mining(23,1,3,0,1)
+block.drops(23,3,1,1)
+block.texture(23,0,1)
+block.texture(23,1,19)
+block.texture(23,3,20)
 block.define(19,238,244,250,8)
 block.mining(19,0.05,3,0,1)
 block.texture(1,0,0)
@@ -579,6 +596,9 @@ world.palette(5,5)
 world.palette(6,6)
 world.palette(10,10)
 world.palette(11,11)
+world.palette(12,17)
+world.palette(13,18)
+world.palette(14,23)
 world.sea_level(60)
 gen.trees(1)
 gen.caves(30,16,8,90,1)
@@ -595,26 +615,29 @@ end
 local pine_world = (menu_ui.terrain_type == 2)
 local custom_world = (menu_ui.terrain_type == 1 and menu_ui.terrain_cfg ~= nil)
 if pine_world then
- world.bounds(0, 450)
+ world.bounds(0, 280)
  world_min_y = 0
- world_max_y = 450
+ world_max_y = 280
  tt_gen_active = true
  tt_pine_active = true
  world.palette(8, 8)
 elseif custom_world then
- world.bounds(tt_world_min, tt_world_max)
- world_min_y = tt_world_min
- world_max_y = tt_world_max
+ local cty = 100
+ local cmy = 20
+ if type(menu_ui.terrain_cfg.top_y) == "number" then cty = math.floor(menu_ui.terrain_cfg.top_y) end
+ if type(menu_ui.terrain_cfg.min_y) == "number" then cmy = math.floor(menu_ui.terrain_cfg.min_y) end
+ local bmin = cmy
+ if bmin > 0 then bmin = 0 end
+ if bmin < tt_world_min then bmin = tt_world_min end
+ local bmax = cty + 16
+ if bmax < 119 then bmax = 119 end
+ if bmax > tt_world_max then bmax = tt_world_max end
+ world.bounds(bmin, bmax)
+ world_min_y = bmin
+ world_max_y = bmax
  tt_gen_active = true
  tt_pine_active = false
- -- The engine paints custom surfaces as snow above sea + 32. A tall world would be all snow
- -- (no grass, animals, plants or wood), so tall custom worlds keep grass highlands instead.
- local ty = menu_ui.terrain_cfg.top_y
- if type(ty) == "number" and ty > 140 then
-  world.palette(8, 2)
- else
-  world.palette(8, 8)
- end
+ world.palette(8, 8)
 else
  world.bounds(0, 119)
  world_min_y = 0
@@ -631,8 +654,11 @@ end
 if menu_ui.generated_seed ~= menu_ui.seed then
  random.seed(menu_ui.seed)
  if pine_world then
-  world.palette(10, 17)
-  world.palette(11, 18)
+  world.palette(10, 10)
+  world.palette(11, 11)
+  world.palette(12, 17)
+  world.palette(13, 18)
+  world.palette(14, 23)
   tt_prepare_pine(menu_ui.seed)
   pine_biome_setup(menu_ui.seed)
   pine_reset(menu_ui.seed % 999999 + 1)
@@ -659,12 +685,7 @@ config.set("camera.near",0.08)
 config.set("fog.ease",1.5)
 menu_ui.lod_tier = nil
 sync_terrain_lod()
-chk_hp = 0 chk_flt = 0
-for s = 13,18 do chk_hit(s,0) end
-pig_hp = 0 pig_flt = 0
-for s = 22,25 do pig_hit(s,0) end
-sheep_hp = 0 shp_flt = 0
-for si = 1,3 do shp_hit(sheep_slots[si],0) end
+animal_manager_reset()
 -- Caves are generated natively inside each chunk by gen.caves().
 cave_made = 34 cave_step = 0 cave_len = 0 cave_r = 2
 cave_x = 0 cave_y = 0 cave_z = 0 cave_yaw = 0 cave_pitch = 0 cave_flag = 0
@@ -798,6 +819,7 @@ body_clip = -1
 entity.attach(0,-1,-1,0,-0.22,-0.30)
 -- Keep the first-person body and hands out of the shared world actor slots.
 if mp.in_game then net.own(1,0) end
+OUTLINE_SLOT_BASE = 127
 if not mp.in_game then
 for edge = 1,12 do
 local w = 0.008
@@ -806,8 +828,8 @@ local d = 0.008
 if edge <= 4 then w = 1.016 end
 if edge >= 5 and edge <= 8 then d = 1.016 end
 if edge >= 9 then h = 1.016 end
-entity.spawn(edge,0,-10000,0,w,h,d,1,1,1)
-entity.solid(edge,0)
+entity.spawn(127 + edge,0,-10000,0,w,h,d,1,1,1)
+entity.solid(127 + edge,0)
 end
 end
 sel = 1
@@ -1829,25 +1851,25 @@ function update_block_outline(reach,menu_open)
 if mp.in_game then return end
 if menu_open ~= 0 or voxel.target(reach,0) == 0 then
 for edge = 1,12 do
-entity.place(edge,0,-10000,0)
+entity.place(127 + edge,0,-10000,0)
 end
 return
 end
 local x = voxel.target(reach,1)
 local y = voxel.target(reach,2)
 local z = voxel.target(reach,3)
-entity.place(1,x + 0.5,y - 0.008,z - 0.004)
-entity.place(2,x + 0.5,y - 0.008,z + 1.004)
-entity.place(3,x + 0.5,y + 1,z - 0.004)
-entity.place(4,x + 0.5,y + 1,z + 1.004)
-entity.place(5,x - 0.004,y - 0.008,z + 0.5)
-entity.place(6,x + 1.004,y - 0.008,z + 0.5)
-entity.place(7,x - 0.004,y + 1,z + 0.5)
-entity.place(8,x + 1.004,y + 1,z + 0.5)
-entity.place(9,x - 0.004,y - 0.008,z - 0.004)
-entity.place(10,x + 1.004,y - 0.008,z - 0.004)
-entity.place(11,x - 0.004,y - 0.008,z + 1.004)
-entity.place(12,x + 1.004,y - 0.008,z + 1.004)
+entity.place(128,x + 0.5,y - 0.008,z - 0.004)
+entity.place(129,x + 0.5,y - 0.008,z + 1.004)
+entity.place(130,x + 0.5,y + 1,z - 0.004)
+entity.place(131,x + 0.5,y + 1,z + 1.004)
+entity.place(132,x - 0.004,y - 0.008,z + 0.5)
+entity.place(133,x + 1.004,y - 0.008,z + 0.5)
+entity.place(134,x - 0.004,y + 1,z + 0.5)
+entity.place(135,x + 1.004,y + 1,z + 0.5)
+entity.place(136,x - 0.004,y - 0.008,z - 0.004)
+entity.place(137,x + 1.004,y - 0.008,z - 0.004)
+entity.place(138,x - 0.004,y - 0.008,z + 1.004)
+entity.place(139,x + 1.004,y - 0.008,z + 1.004)
 end
 function water_neighbor_level(x,y,z)
 if voxel.get(x,y,z) ~= 6 then return 8 end
@@ -2005,6 +2027,7 @@ end
 function update(dt)
 world_top_budget_reset()
 if not hotbar_touch then hotbar_touch = input_device()=="touch" end
+if not net.is_server() and scene.current() == 1 then
 if gui.value("meta_flag") == "loading0" then
 gui.say("meta_flag","loading1")
 return
@@ -2014,7 +2037,22 @@ gui.say("meta_flag","ready")
 menu_after_meta_load()
 return
 end
-if menu_ui.phase~=4 then menu_tick() return end
+end
+end
+
+function world_update(dt)
+if net.is_server() then
+local sv_tod = (var.get("tod") + dt * 0.04) % 24
+var.set("tod", sv_tod)
+sv_tod_net_t = (sv_tod_net_t or 0) + dt
+if sv_tod_net_t >= 1.0 then
+sv_tod_net_t = 0
+net.set(2, sv_tod + 1)
+end
+animal_manager_tick(dt)
+return
+end
+if menu_ui == nil or menu_ui.phase ~= 4 then return end
 if inventory_ui_ensure() == 1 then ra() end
 local chk_px = player.get(0)
 local chk_py = player.get(1)
@@ -2083,7 +2121,6 @@ end
 if not mp.in_game then sky.hour(var.get("tod")) end
 weather_init()
 sync_sun_shader()
-entity.remove(19)
 entity.remove(20)
 var.set("hand_i",-1)
 var.set("off_s",-1)
@@ -2266,24 +2303,11 @@ if menu_open == 0 and key_down("left_click") then
 punch = entity.pick(5)
 if key_pressed("left_click") then
 local picked = entity.pick(4)
-hit_chicken(picked)
-hit_pig(picked)
-hit_sheep(picked)
+hit_animal(picked)
 end
 end
-chicken_tick(dt)
-pig_tick(dt)
-sheep_tick(dt)
-if chk_flt > 0 and mp_world_host() then
-chk_flt = chk_flt - dt
-if chk_flt <= 0 then
-chk_flt = 0
-for s = 13,18 do
-if entity.alive(s) == 1 then entity.color(s,1,1,1) end
-end
-end
-end
-if menu_open == 0 and hit == 1 and key_down("left_click") and (punch < 13 or punch > 18) and (punch < 22 or punch > 25) then
+animal_manager_tick(dt)
+if menu_open == 0 and hit == 1 and key_down("left_click") and (not animal_slot_valid(punch)) then
 local bx = voxel.target(reach,1)
 local by = voxel.target(reach,2)
 local bz = voxel.target(reach,3)
@@ -2309,7 +2333,7 @@ var.set("mine",math.min(progress / math.max(need,0.05),1))
 if progress >= need then
 if block.harvest(id,tool,tier) == 1 then
 local drop = id
-if id == 2 then drop = 3 end
+if id == 2 or id == 23 then drop = 3 end
 local item = block_item(drop)
 if id == 21 then item = 11 end
 if id == 11 then item = 0 end
@@ -2664,14 +2688,61 @@ show_world_loading(0)
 gui.panel("death_black","center",0,0,screen.width(),screen.height())
 gui.color("death_black",0,0,0,0)
 gui.layer("death_black",1000)
-gui.text("death_title","center",-72,-18,3,"You Died")
+gui.text("death_title","center",-96,-22,4,"You Died")
 gui.color("death_title",1,1,1,0)
 gui.layer("death_title",1001)
 gui.show("death_black",0)
 gui.show("death_title",0)
 end
+function boot_world_server()
+menu_ui.seed = 48271
+world_defs_ensure_server()
+menu_ui.phase = 4
+var.set("tod", 9)
+sv_tod_net_t = 0
+animal_manager_reset()
+net.set(31, 1)
+net.on(0, "animal_hit")
+net.on(6, "animal_head")
+event.every(0.5, "flock")
+end
+
+function world_defs_ensure_server()
+if menu_ui.world_defs_built then return end
+menu_ui.world_defs_built = true
+block.define(1,120,122,126,3)
+block.define(2,83,156,65,3)
+block.define(3,126,86,52,3)
+block.define(4,219,207,142,3)
+block.define(5,132,126,122,3)
+block.define(6,55,113,190,20)
+block.define(8,238,244,250,3)
+block.define(10,102,81,51,3)
+block.define(11,56,130,48,1)
+block.define(17,77,47,32,3)
+block.define(18,37,88,64,1)
+block.define(19,238,244,250,8)
+block.define(20,120,122,126,3)
+block.define(21,120,122,126,3)
+block.define(22,40,32,20,0)
+block.define(23,62,122,66,3)
+wild_carrot_defs()
+biome_init(menu_ui.seed, 0, 0)
+world_top_cache_clear()
+end
+
 function start()
+if net.is_server() then
+scene.go(2)
+return
+end
 input.escape(1)
 hotbar_touch = input_device()=="touch"
-menu_start()
+scene.go(1)
+end
+
+function test_world_and_animals()
+assert(menu_ui ~= nil and menu_ui.phase == 4, "world scene did not boot")
+assert(animal_record_count >= 0, "animal manager not initialized")
+assert(entity.alive(0) == 1, "player body entity missing")
 end
