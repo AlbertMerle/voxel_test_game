@@ -33,7 +33,9 @@ ANIMAL_PREGEN_CHUNK_R = 12
 ANIMAL_WAKE_CHUNK_R = 8
 ANIMAL_WAKE_R2 = 128 * 128
 ANIMAL_HIBERNATE_R2 = 144 * 144
-ANIMAL_MAX_RECORDS = 128
+ANIMAL_MAX_RECORDS = 64
+ANIMAL_MAX_CHUNKS_DONE = 160
+animal_chunk_done_count = 0
 
 animal_records = {}
 animal_chunk_done = {}
@@ -100,8 +102,12 @@ function animal_is_authority()
 end
 
 function animal_chunk_key(cx, cz)
-  -- Safe key within Pinecone's +/-1,000,000 numeric range for cx,cz in [-500, 499].
-  return cx .. "," .. cz
+  -- Zero-allocation integer key strictly within 0..999,999.
+  local ux = cx
+  local uz = cz
+  if ux < -499 then ux = -499 elseif ux > 499 then ux = 499 end
+  if uz < -499 then uz = -499 elseif uz > 499 then uz = 499 end
+  return (ux + 500) * 1000 + (uz + 500)
 end
 
 function animal_hash(ix, iz, seed)
@@ -130,6 +136,7 @@ function animal_manager_reset()
   end
   animal_records = {}
   animal_chunk_done = {}
+  animal_chunk_done_count = 0
   animal_chunk_recs = {}
   animal_next_id = 1
   animal_record_count = 0
@@ -155,6 +162,15 @@ function animal_gather_players(dt)
     local px = player.get(0)
     local py = player.get(1)
     local pz = player.get(2)
+    if px == 0 and pz == 0 then
+      local rgx = var.get("rgx") or 0
+      local rgz = var.get("rgz") or 0
+      if rgx > 1 or rgz > 1 then
+        px = rgx
+        py = 64
+        pz = rgz
+      end
+    end
     ap_x[ap_n] = px
     ap_y[ap_n] = py
     ap_z[ap_n] = pz
@@ -344,7 +360,12 @@ function animal_try_pregen_chunk(cx, cz)
     -- Default world chunk not loaded yet; retry when closer.
     return false
   end
+  if animal_chunk_done_count >= ANIMAL_MAX_CHUNKS_DONE then
+    animal_chunk_done = {}
+    animal_chunk_done_count = 0
+  end
   animal_chunk_done[key] = true
+  animal_chunk_done_count = animal_chunk_done_count + 1
   local sea = (tt_gen_active and tt_gen_cfg and tt_gen_cfg.sea) or 56
   if top <= sea then return true end
   local snow_line = world_max_y - 16
@@ -352,6 +373,7 @@ function animal_try_pregen_chunk(cx, cz)
     snow_line = sea + math.floor((world_max_y - 16 - sea) * 0.80)
   end
   if top >= snow_line then return true end
+  if top < world_min_y then top = world_min_y elseif top > world_max_y - 2 then top = world_max_y - 2 end
   local roll = animal_hash(cx, cz, seed + 97)
   if roll > 0.14 then return true end
 
@@ -383,6 +405,7 @@ function animal_try_pregen_chunk(cx, cz)
     local tz = bz + oz
     local tt = world_surface_exact(tx, tz)
     if tt > sea and tt < snow_line then
+      if tt < world_min_y then tt = world_min_y elseif tt > world_max_y - 2 then tt = world_max_y - 2 end
       local gb = voxel.get(tx, tt, tz)
       if gb == 0 or ((gb == 2 or gb == 23) and voxel.get(tx, tt + 1, tz) == 0) then
         local yaw = animal_hash(tx, tz, seed + 409) * 360.0
@@ -499,6 +522,7 @@ function animal_wake_rec(rec)
   local bx = math.floor(rx)
   local by = math.floor(ry + 0.1)
   local bz = math.floor(rz)
+  if by < world_min_y + 1 then by = world_min_y + 1 elseif by > world_max_y - 2 then by = world_max_y - 2 end
   local cur_b = voxel.get(bx, by, bz)
   if cur_b ~= 0 and cur_b ~= 6 and cur_b ~= 48 and cur_b ~= 49 then
     if voxel.get(bx, by + 1, bz) == 0 then ry = by + 1 end

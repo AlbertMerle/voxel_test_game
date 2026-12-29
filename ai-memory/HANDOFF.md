@@ -22,6 +22,9 @@ Voxel survival world (scripts/voxel_world.lua): terrain, tools, animals, wild ca
   - Separated Title Screen (`scripts/scenes/title.lua`, Scene 1) and Live 3D World (`scripts/scenes/world.lua`, Scene 2) via `import_scene`, guarding `meta_flag` to Scene 1.
   - Added mandatory Scene 2 + Scene 1 container & CLI verification gate to `AGENTS.md`.
   - Fixed `pinecone-engine/editor/api/src/runtime.rs` `ScriptGame::start_headless()` missing `self.scene.prepare_audio(audio)` (which caused tick-123 `"sound not loaded"` in headless smoke tests); `pinecone-script` unit tests 339/339 passed, rebuilt & installed `pinecone-script` and `pinecone-editor`.
+  - Fixed preview mouse capture (`scripts/scenes/title.lua`, `scripts/scenes/world.lua`, `scripts/voxel_world.lua`).
+  - Fixed line-4235 animal pregen crash (`scripts/animal_manager.lua`): zero-alloc integer `animal_chunk_key`, bounded `animal_chunk_done` (`160`), capped `ANIMAL_MAX_RECORDS = 64`, clamped `voxel.get` heights, and headless spawn fallback (`rgx, 64, rgz`). Verified 1,800-tick Scene 2 smoke test passes with `animal_record_count=14`, `peak_entities=15`, `fault=null`.
+  - Split editor LOD tab into two independent panels: **High-End** (`PaneTab::LodHigh`, `world_lod_high.*`, 86k tris) and **Low-End** (`PaneTab::LodLow`, `world_lod_low.*`, 42k tris) in `pinecone-engine/apps/editor/src/lod_view.rs` & `editor.rs`; `pinecone-editor-app` 120/120 tests passed, rebuilt, installed, and restarted.
 
 ## Latest changes (2026-12-27 21:46)
 - **Seamless 3D terrain skybox blending (`pinecone-engine/editor/api/src/skybox3d.rs`, `voxel_stream.rs`)**: Lowered `REBUILD_MOVE_BLOCKS` (`96 → 32`) and auto `inner` radius (`0.82 → 0.55` of `reach_blocks`) so skybox terrain always underlies streaming LOD tiles with zero popping/gaps; upgraded Average tier to `72` polar sectors and 1-block vertical precision (no 4-block stair steps) and matched Taiga darker green grass.

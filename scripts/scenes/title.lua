@@ -13,7 +13,6 @@ function build()
 end
 
 function enter()
-  free_mouse()
   player.freeze(1)
   gui_overlay(true)
 end

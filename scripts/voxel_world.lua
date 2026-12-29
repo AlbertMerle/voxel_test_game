@@ -459,7 +459,7 @@ gui.say("wload_flag","0")
 world_loading = 0
 world_load_fade = 0
 show_world_loading(0)
-if not pause_open and not (mp and mp.disconnected) then player.freeze(0) end
+if not pause_open and not (mp and mp.disconnected) then player.freeze(0) lock_mouse() end
 return 0
 else
 player.freeze(1)

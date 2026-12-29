@@ -44,6 +44,7 @@ end
 function enter()
   if not net.is_server() and (world_loading or 0) == 0 then
     player.freeze(0)
+    lock_mouse()
   end
 end
 
