@@ -22,9 +22,16 @@ this folder is already running (see `.mcp.json`); it reads and writes only insid
      5. `pinecone_debug_game` (`ok == true`, `draw_errors == 0`, `over_budget == null`).
    - Do NOT claim anything works or stop until every single check above passes. Turn errors into fixes with `pinecone_explain` and re-run until clean.
    - Note: Pinecone `ai.*` calls (`ai.enable`, `ai.model`, `ai.observe`, `ai.infer`, `ai.action`) strictly require slot **`0..31`** (only `entity.*` allows `0..254`).
-4. **Assets** go in `models/`, `textures/` and `sounds/`: `pinecone_build_model`, `pinecone_paint_texture`,
+4. **Game + Engine Co-Development Flow (Local Linux Loop)**:
+   - Work on both `test_game_1` AND `/home/albert/Work/pinecone-engine` together whenever a game issue uncovers an engine or editor bug/limitation.
+   - After ANY engine or editor change:
+     1. Run engine unit tests (`cargo test --locked --offline --target x86_64-unknown-linux-gnu -p pinecone-editor-app -p pinecone-script --lib`).
+     2. Rebuild release Linux binaries (`cargo build --release --locked --offline --target x86_64-unknown-linux-gnu -p pinecone-home -p pinecone-editor-app -p pinecone-script -p pinecone-agent`) and install ALL 5 (`pinecone`, `pinecone-editor`, `pinecone-script`, `pinecone-server`, `pinecone-agent`) to `/home/albert/.local/bin/`.
+     3. Restart `/home/albert/.local/bin/pinecone-editor` cleanly so the live editor runs the new build.
+     4. Re-run the Mandatory Verification Gate (check, Scene 2 600-tick smoke test, Scene 1 120-tick smoke test, and `pinecone_debug_game` / container smoke tests).
+5. **Assets** go in `models/`, `textures/` and `sounds/`: `pinecone_build_model`, `pinecone_paint_texture`,
    `pinecone_import_audio`. Budgets: 6,000 triangles per model, 30,000 triangles and 200 draw calls per frame.
-5. If the API cannot do what is asked, say so. Do not invent a call.
+6. If the API cannot do what is asked, say so. Do not invent a call.
 
 ## Layout
 
